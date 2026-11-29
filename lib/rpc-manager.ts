@@ -43,6 +43,7 @@ import {
   createSubagentExtension,
   preferPiWebSubagentExtension,
 } from "./subagent-extension";
+import { createTodoExtension, preferPiWebTodoExtension } from "./todo-extension";
 import {
   listSubagentProfiles,
   hasSubagentResourceSnapshot,
@@ -3663,6 +3664,14 @@ export async function startRpcSession(
     }) : undefined;
     const subagentExtensionFactories = [
       llamaCppExtension,
+      // A child needs the same shell the parent has. Without these it falls back to pi's
+      // own `bash`, which on a Windows host is WSL — not what the operator runs, and not
+      // always there (#child-shell).
+      createProjectCommandBashExtension({
+        cwd: sessionCwd,
+        settings: settingsManager,
+      }),
+      createProjectCommandPowerShellExtension({ cwd: sessionCwd }),
       ...(subagentCodemode ? [subagentCodemode] : []),
       ...(subagentMcp && subagentResources
         ? [...subagentMcp.extensions, createSubagentMcpPolicyExtension(() => subagentResources)]
@@ -3706,9 +3715,10 @@ export async function startRpcSession(
                 () => listSubagentProfiles(sessionCwd),
                 isBuiltInSubagentsEnabled,
               ),
+              createTodoExtension(),
             ],
             extensionsOverride: (base) => preferUserPowerShellExtension(
-              preferUserBashExtension(preferPiWebSubagentExtension(base)),
+              preferUserBashExtension(preferPiWebTodoExtension(preferPiWebSubagentExtension(base))),
             ),
           },
       ...(trustReloadOptions ? { resourceLoaderReloadOptions: trustReloadOptions } : {}),

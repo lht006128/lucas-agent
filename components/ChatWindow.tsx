@@ -20,6 +20,8 @@ import { DirectoryPicker } from "./DirectoryPicker";
 import { ChatMinimap, useMessageRefs } from "./ChatMinimap";
 import { QuoteSelectionPopover } from "./QuoteSelectionPopover";
 import { ExtensionStatusBar } from "./ExtensionStatusBar";
+import { TodoDock } from "./TodoDock";
+import { TODO_TOOL_NAME, isTodoDetails, type TodoDetails } from "@/lib/todo-details";
 import { AnsiText } from "./AnsiText";
 import { useI18n } from "@/hooks/useI18n";
 import { phaseLabel } from "@/lib/chat-phase-label";
@@ -732,6 +734,20 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
     }
     return map;
   }, [activeToolResults, messages]);
+  // The latest plan this session recorded. The dock above the composer shows it, so
+  // reading the current list does not mean scrolling back to the call that made it.
+  const latestTodo = useMemo(() => {
+    let found: TodoDetails | null = null;
+    for (const message of messages) {
+      if (message.role !== "assistant" || !Array.isArray(message.content)) continue;
+      for (const block of message.content) {
+        if (block.type !== "toolCall" || block.toolName !== TODO_TOOL_NAME) continue;
+        const result = toolResultsMap.get(block.toolCallId) as (ToolResultMessage & { details?: unknown }) | undefined;
+        if (result && isTodoDetails(result.details)) found = result.details;
+      }
+    }
+    return found;
+  }, [messages, toolResultsMap]);
   // Same idea for the copies a grouped turn passes MessageView (see getFinalAnswerViews).
   const finalAnswerViewCache = useMemo(() => new WeakMap<AssistantMessage, FinalAnswerViews>(), []);
   const inputHistory = useMemo(() => {
@@ -1353,7 +1369,7 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
             </button>
           </div>
         )}
-        {/* The brand (the logo, "Pi Web" and its versions line), then the
+        {/* The brand (the logo, "LUCAS" and its versions line), then the
             project/worktree row right above the composer, all on the
             composer's left edge (.new-session-brand, .new-session-meta and
             .new-session-context in app/globals.css; the side padding and
@@ -1362,9 +1378,9 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
           <div className="new-session-hero" style={{ paddingLeft: 16, paddingRight: isMobile ? 16 : 52 }}>
             <div className="new-session-hero-inner" style={{ maxWidth: "var(--chat-content-max-width, 820px)" }}>
               <div className="new-session-brand">
-                <Image src="/icons/apple-touch-icon.png" width={40} height={40} alt="" priority className="new-session-logo" />
+                <Image src="/icons/lucas-agent.jpg" width={40} height={40} alt="" priority className="new-session-logo" />
                 <div className="new-session-brand-text">
-                  <span className="new-session-brand-name">Pi Web</span>
+                  <span className="new-session-brand-name">LUCAS</span>
                   <span className="new-session-meta">
                     <span>web v{process.env.NEXT_PUBLIC_APP_VERSION ?? "0.0.0"}</span>
                     <NewSessionUpdateLink label={(version) => t("appUpdate.releaseNotes", { version })} />
@@ -1377,6 +1393,7 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
             </div>
           </div>
         )}
+        {latestTodo && <TodoDock details={latestTodo} sessionId={session?.id} />}
         {chatInputElement}
         <ExtensionStatusBar
           statuses={extensionStatuses}
