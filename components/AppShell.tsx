@@ -195,6 +195,51 @@ export function AppShell() {
       return ids;
     });
   }, []);
+
+  /**
+   * Deletes the family's finished subagent sessions: their transcripts, tabs and rows.
+   * A run that is still going is never included, and side chats are left alone — they
+   * are asides the operator started, not children of an `Agent` call.
+   */
+  const handleClearFinishedSubagents = useCallback(async (): Promise<string | null> => {
+    const family = activeSessionFamily;
+    if (!family) return null;
+    // Never the one the main chat shows: a sweep must not pull the transcript out from
+    // under the operator. (A panel tab of a deleted child is closed with it; the panel
+    // then shows its empty state rather than a dead session.)
+    const ids = family.subagents
+      .filter((session) => session.relation?.kind === "subagent" && !runningSessionIds.has(session.id))
+      .filter((session) => session.id !== selectedSession?.id)
+      .map((session) => session.id);
+    if (ids.length === 0) return null;
+    try {
+      const response = await fetch("/api/sessions/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids }),
+      });
+      const body = await response.json().catch(() => ({})) as { deleted?: string[]; error?: string };
+      if (!response.ok || !Array.isArray(body.deleted)) return body.error ?? `HTTP ${response.status}`;
+      const deleted = new Set(body.deleted);
+      setAgentTabs((tabs) => tabs.filter((tab) => !deleted.has(tab.sessionId)));
+      // The sidebar's own poll refreshes the list; dropping them here keeps the
+      // switcher and the strip honest until it does.
+      setSessionCatalog((rows) => rows.filter((row) => !deleted.has(row.id)));
+      // Nothing may hold a draft or a scroll position for a transcript that is gone.
+      setSideChatPrompts((prev) => {
+        const next = { ...prev };
+        for (const id of deleted) delete next[id];
+        return next;
+      });
+      // A composer draft for a transcript that is gone would be offered again as text.
+      for (const id of deleted) clearDraft(id);
+      // The child shown in the main chat is never in `ids`, so nothing here can leave a
+      // deleted session on screen.
+      return null;
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+  }, [activeSessionFamily, runningSessionIds, selectedSession]);
   const agentsBadge = activeSessionFamily ? getAgentsBadge(activeSessionFamily.subagents, runningSessionIds) : null;
   const agentsButtonLabel = agentsBadge?.running
     ? translate("agentSwitcher.titleRunning", { count: agentsBadge.count })
@@ -205,8 +250,8 @@ export function AppShell() {
   // otherwise the button opens and closes the switcher there as before.
   const [agentStripLocked, setAgentStripLocked] = useState(loadAgentStripLocked);
   const agentStripMembers = useMemo(
-    () => getAgentStripMembers(activeSessionFamily, selectedSession?.id, agentStripLocked),
-    [activeSessionFamily, selectedSession?.id, agentStripLocked],
+    () => getAgentStripMembers(activeSessionFamily, selectedSession?.id, agentStripLocked, runningSessionIds),
+    [activeSessionFamily, selectedSession?.id, agentStripLocked, runningSessionIds],
   );
   // The Agents button on screen (one of its places at a time): focus goes back to it when the
   // switcher closes on a pick or the strip leaves under the keyboard.
@@ -1497,11 +1542,9 @@ export function AppShell() {
     return null;
   }, [handleCloseFileTab, handleSelectSession, handleSessionDeleted]);
 
-  // One session, one chat: opening a subagent or side chat in the main chat closes its tab.
-  const selectedSessionId = selectedSession?.id;
-  useEffect(() => {
-    if (agentTabs.some((tab) => tab.sessionId === selectedSessionId)) handleCloseFileTab(`agent:${selectedSessionId}`);
-  }, [agentTabs, handleCloseFileTab, selectedSessionId]);
+  // A subagent may sit in the panel tab and in the main chat at once: both read the same
+  // session, so the tab is left open when the main chat shows it. (It used to be closed,
+  // which unmounted its stream.)
 
   const handleViewFullHistory = useCallback(() => {
     if (!selectedSession) return;
@@ -1647,7 +1690,7 @@ export function AppShell() {
   // Subagent work tabs: like files, only the active one is mounted.
   const activeAgentTab = agentTabs.find((tab) => `agent:${tab.sessionId}` === activeFileTabId) ?? null;
   const activeCwdName = activeCwd ? getFileName(activeCwd) || activeCwd : null;
-  const windowTitle = activeCwdName ? `${activeCwdName} - Pi Web` : "Pi Web";
+  const windowTitle = activeCwdName ? `${activeCwdName} - LUCAS` : "LUCAS";
 
   useEffect(() => {
     const syncWindowTitle = () => {
@@ -2653,6 +2696,7 @@ export function AppShell() {
                   onToggleSubagentTab={handleToggleSubagentTab}
                   onNewSideChat={() => handleNewSideChat(activeSessionFamily.root.id)}
                   onDeleteSideChat={(sessionId) => handleDeleteSideChat(sessionId, activeSessionFamily.root)}
+              onClearFinished={handleClearFinishedSubagents}
                 />
               )}
               {activeTopPanel === "system" && (
@@ -3108,37 +3152,46 @@ export function AppShell() {
               />
             </div>
           ))}
-          {activeAgentTab && (
-            <SessionChatPanel
-              key={activeAgentTab.sessionId}
-              sessionId={activeAgentTab.sessionId}
-              onSessionEnded={handleSessionEnded}
-              running={runningSessionIds.has(activeAgentTab.sessionId)}
-              initialPrompt={sideChatPrompts[activeAgentTab.sessionId]}
-              onInitialPromptConsumed={() => setSideChatPrompts((prev) => {
-                if (!(activeAgentTab.sessionId in prev)) return prev;
-                const next = { ...prev };
-                delete next[activeAgentTab.sessionId];
-                return next;
-              })}
-              modelsRefreshKey={modelsRefreshKey}
-              quoteSelectionEnabled={quoteSelectionEnabled}
-              onOpenFile={handleOpenLinkedFile}
-              onOpenSubagent={handleOpenSubagentTab}
-              onSessionForked={(newSessionId, session) => {
-                if (isMobile) setRightPanelOpen(false);
-                handleSessionForked(newSessionId, session);
-              }}
-              onOpenSettings={openSettingsSection}
-              onToolEnd={handleToolEnd}
-              onFilesUploaded={handleExplorerRefresh}
-              soundEnabled={soundEnabled}
-              onSoundToggle={onSoundToggle}
-              playDoneSound={playDoneSound}
-              unlockAudio={unlockAudio}
-              holdAudio={holdAudio}
-            />
-          )}
+          {/* Every open agent tab stays mounted, hidden when it is not the active one. A chat
+              therefore keeps its event stream and transcript live: switching tabs reconnects
+              nothing, and a subagent started in a background tab keeps streaming while you
+              read this one — the arrangement the terminal tabs above already use. */}
+          {agentTabs.map((tab) => (
+            <div
+              key={tab.sessionId}
+              hidden={tab.sessionId !== activeAgentTab?.sessionId}
+              style={{ width: "100%", height: "100%" }}
+            >
+              <SessionChatPanel
+                sessionId={tab.sessionId}
+                onSessionEnded={handleSessionEnded}
+                running={runningSessionIds.has(tab.sessionId)}
+                initialPrompt={sideChatPrompts[tab.sessionId]}
+                onInitialPromptConsumed={() => setSideChatPrompts((prev) => {
+                  if (!(tab.sessionId in prev)) return prev;
+                  const next = { ...prev };
+                  delete next[tab.sessionId];
+                  return next;
+                })}
+                modelsRefreshKey={modelsRefreshKey}
+                quoteSelectionEnabled={quoteSelectionEnabled}
+                onOpenFile={handleOpenLinkedFile}
+                onOpenSubagent={handleOpenSubagentTab}
+                onSessionForked={(newSessionId, session) => {
+                  if (isMobile) setRightPanelOpen(false);
+                  handleSessionForked(newSessionId, session);
+                }}
+                onOpenSettings={openSettingsSection}
+                onToolEnd={handleToolEnd}
+                onFilesUploaded={handleExplorerRefresh}
+                soundEnabled={soundEnabled}
+                onSoundToggle={onSoundToggle}
+                playDoneSound={playDoneSound}
+                unlockAudio={unlockAudio}
+                holdAudio={holdAudio}
+              />
+            </div>
+          ))}
         </div>
       </div>
     </div>

@@ -23,6 +23,8 @@ interface Props {
   onNewSideChat: () => Promise<string | null>;
   /** Deletes one side chat and its tab; answers the failure to show, or null. */
   onDeleteSideChat: (sessionId: string) => Promise<string | null>;
+  /** Deletes every finished subagent of this family; answers the failure to show, or null. */
+  onClearFinished: () => Promise<string | null>;
 }
 
 const STATS_POLL_MS = 3000;
@@ -429,9 +431,11 @@ function RowSideButton({ title, pressed, danger, disabled, onClick, children }: 
   );
 }
 
-export function AgentSessionPanel({ rootSession, subagents, selectedSessionId, runningSessionIds, onSelectSession, openSubagentTabIds, onToggleSubagentTab, onNewSideChat, onDeleteSideChat }: Props) {
+export function AgentSessionPanel({ rootSession, subagents, selectedSessionId, runningSessionIds, onSelectSession, openSubagentTabIds, onToggleSubagentTab, onNewSideChat, onDeleteSideChat, onClearFinished }: Props) {
   const { t } = useI18n();
   const [query, setQuery] = useState("");
+  const [clearingFinished, setClearingFinished] = useState(false);
+  const [clearFinishedError, setClearFinishedError] = useState<string | null>(null);
   const [newSideChatPending, setNewSideChatPending] = useState(false);
   const [newSideChatError, setNewSideChatError] = useState<string | null>(null);
   const [confirmDeleteSideChatId, setConfirmDeleteSideChatId] = useState<string | null>(null);
@@ -475,6 +479,33 @@ export function AgentSessionPanel({ rootSession, subagents, selectedSessionId, r
       })
     : sortedSubagents;
   const runningCount = countRunningSubagents(subagents, runningSessionIds);
+  // Subagent runs that are over: their transcripts stay readable until the operator
+  // says otherwise, which is what the sweep in the header is for.
+  const finishedSubagents = useMemo(
+    // The child the main chat shows is never swept (a sweep must not pull the transcript
+    // out from under the operator), so it is not counted here either: the button's number
+    // has to be what a click actually deletes.
+    () => subagents.filter((session) => (
+      session.relation?.kind === "subagent"
+      && !runningSessionIds.has(session.id)
+      && session.id !== selectedSessionId
+    )),
+    [runningSessionIds, selectedSessionId, subagents],
+  );
+  const clearFinished = async () => {
+    if (finishedSubagents.length === 0) return;
+    if (typeof window !== "undefined" && !window.confirm(t("agentSwitcher.clearFinishedConfirm", { count: finishedSubagents.length }))) return;
+    setClearingFinished(true);
+    setClearFinishedError(null);
+    try {
+      const failure = await onClearFinished();
+      if (failure) setClearFinishedError(t("agentSwitcher.clearFinishedFailed", { error: failure }));
+    } catch (error) {
+      setClearFinishedError(t("agentSwitcher.clearFinishedFailed", { error: error instanceof Error ? error.message : String(error) }));
+    } finally {
+      setClearingFinished(false);
+    }
+  };
   const familyIds = useMemo(() => [rootSession.id, ...subagents.map((session) => session.id)], [rootSession.id, subagents]);
   const runningKey = familyIds.filter((id) => runningSessionIds.has(id)).join(",");
   const usage = useAgentUsage(familyIds, runningKey);
@@ -537,8 +568,40 @@ export function AgentSessionPanel({ rootSession, subagents, selectedSessionId, r
                 {t("agentSwitcher.runningCount", { count: runningCount })}
               </span>
             )}
+            {finishedSubagents.length > 0 && (
+              <span style={{ color: "var(--text-dim)", fontSize: 11, whiteSpace: "nowrap" }} title={t("agentSwitcher.clearFinishedHint")}>
+                ✓ {finishedSubagents.length}
+              </span>
+            )}
           </span>
         </div>
+        {/* Its own row: inside the header the usage line already fills the width, and the
+            panel clips what does not fit — the sweep would never be visible. */}
+        {finishedSubagents.length > 0 && (
+          <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 12px", borderBottom: "1px solid var(--border)" }}>
+            <button
+              type="button"
+              onClick={() => void clearFinished()}
+              disabled={clearingFinished}
+              title={t("agentSwitcher.clearFinishedHint")}
+              style={{
+                width: "100%",
+                padding: "4px 8px",
+                border: "1px solid var(--border)",
+                borderRadius: 6,
+                background: "none",
+                color: "var(--text-muted)",
+                fontSize: 11,
+                whiteSpace: "nowrap",
+                cursor: clearingFinished ? "default" : "pointer",
+              }}
+            >
+              {clearingFinished
+                ? t("agentSwitcher.clearFinishedBusy")
+                : t("agentSwitcher.clearFinished", { count: finishedSubagents.length })}
+            </button>
+          </div>
+        )}
         {subagents.length > 8 && (
           <div style={{ padding: 8, borderBottom: "1px solid var(--border)" }}>
             <input
@@ -566,9 +629,9 @@ export function AgentSessionPanel({ rootSession, subagents, selectedSessionId, r
             onNewSideChat={handleNewSideChat}
             newSideChatPending={newSideChatPending}
           />
-          {(newSideChatError || deleteSideChatError) && (
+          {(newSideChatError || deleteSideChatError || clearFinishedError) && (
             <div role="alert" style={{ padding: "6px 12px", borderBottom: "1px solid var(--border)", color: "#dc2626", fontSize: 12, overflowWrap: "anywhere" }}>
-              {newSideChatError ?? deleteSideChatError}
+              {newSideChatError ?? deleteSideChatError ?? clearFinishedError}
             </div>
           )}
           {visibleSubagents.map((session) => (

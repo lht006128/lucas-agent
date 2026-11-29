@@ -120,14 +120,17 @@ export function getSessionFamily(
 
 /**
  * The Agents strip under the chat toolbar (#1658): while the main chat shows a member of a
- * family other than its root, every member in creation order, so the chips never move as runs
- * start and end. On the root only while the strip is locked and the family has a member; null
- * otherwise, and while the main chat shows no family member.
+ * family other than its root, the family's members in creation order. With a `running` set,
+ * a chip stays only while its run is live, while it is the shown member, or for a side chat,
+ * which has no run to watch — so finished subagents stop taking strip space. On the root
+ * only while the strip is locked and at least one member is left; null otherwise, and while
+ * the main chat shows no family member.
  */
 export function getAgentStripMembers(
   family: SessionFamily | null,
   selectedSessionId: string | null | undefined,
   locked = false,
+  running?: ReadonlySet<string>,
 ): SessionInfo[] | null {
   if (!family || !selectedSessionId) return null;
   if (family.root.id === selectedSessionId) {
@@ -135,7 +138,18 @@ export function getAgentStripMembers(
   } else if (!family.subagents.some((session) => session.id === selectedSessionId)) {
     return null;
   }
-  return [...family.subagents].sort((a, b) => a.created.localeCompare(b.created) || a.id.localeCompare(b.id));
+  const members = [...family.subagents].sort((a, b) => a.created.localeCompare(b.created) || a.id.localeCompare(b.id));
+  if (!running) return members;
+  // A chip stays while its run is live, while it is the one on screen, and for side
+  // chats, which have no run to watch and would otherwise vanish between turns. A
+  // finished subagent keeps its row in the Agents panel and its transcript.
+  const kept = members.filter((session) => (
+    running.has(session.id) || session.id === selectedSessionId || session.relation?.kind === "side"
+  ));
+  // Only a locked root can reach here with nothing kept: any other caller shows a member,
+  // and that member is always kept. An empty strip is right there — the padlock that turns
+  // the lock off lives in it, so hiding the strip would leave the lock stuck on.
+  return kept;
 }
 
 /** Subagents of a family that the sidebar's running poll lists. */
