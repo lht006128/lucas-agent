@@ -15,11 +15,15 @@ const notoSansMono = Noto_Sans_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Pi Web",
-  description: "Pi Web interface for the pi coding agent",
-  applicationName: "Pi Web",
+  title: "LUCAS",
+  description: "LUCAS interface for the pi coding agent",
+  applicationName: "LUCAS",
   icons: {
     icon: [
+      {
+        url: "/icons/lucas-agent.jpg",
+        type: "image/jpeg",
+      },
       {
         url: "/icons/icon-192.png",
         sizes: "192x192",
@@ -37,7 +41,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "Pi Web",
+    title: "LUCAS",
   },
   formatDetection: {
     telephone: false,

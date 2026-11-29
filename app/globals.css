@@ -143,6 +143,29 @@ html[data-theme="pine"],
   --bg-subtle: rgba(92,70,30,0.04);
 }
 
+/* Lucas Agent: sampled from the artwork, not guessed. `#f9f8fc` is 66% of its
+   pixels (the cool white paper), the peach/cream band `#f5d8ba`–`#f9f4eb` is most
+   of the rest, the shirt's amber is `#fad966` and the ink is `#352926`. Accent is
+   that amber darkened until both its text use and white-on-it clear AA. */
+[data-theme="lucas"] {
+  color-scheme: light;
+  --bg: #f9f8fc;
+  --bg-panel: #f9f4eb;
+  --bg-hover: #f5e8d8;
+  --bg-selected: #f0dcc6;
+  --border: #e7c7aa;
+  --text: #352926;
+  --text-muted: #6f5344;
+  --text-dim: #7d6152;
+  --accent: #9c6310;
+  --accent-hover: #85530d;
+  --accent-contrast: #fffdfa;
+  --user-bg: #f9e4c8;
+  --assistant-bg: #f9f8fc;
+  --tool-bg: #f9f4eb;
+  --bg-subtle: rgba(53,41,38,0.04);
+}
+
 html[data-theme="slate"],
 [data-theme="slate"] {
   color-scheme: dark;
@@ -2099,6 +2122,7 @@ pre, code {
   flex: none;
   width: 40px;
   height: 40px;
+  border-radius: 8px;
 }
 
 .new-session-brand-text {

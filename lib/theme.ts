@@ -1,12 +1,14 @@
 // Settings shows these as swatches: System, the light row, the dark row, then a row of three:
 // the high-contrast pair and Zenburn.
 // The rows line up by hue: each light theme sits above its dark counterpart; Rose and Slate have none.
+// Lucas is the fork's default: `sand`'s warm neighbours, taken from the artwork the logo is cut from.
 export const THEME_OPTIONS = [
   { id: "auto", label: "settings.themeSystem", scheme: null },
   { id: "light", label: "settings.themeLight", scheme: "light" },
   { id: "mist", label: "settings.themeMist", scheme: "light" },
   { id: "lilac", label: "settings.themeLilac", scheme: "light" },
   { id: "sand", label: "settings.themeSand", scheme: "light" },
+  { id: "lucas", label: "settings.themeLucas", scheme: "light" },
   { id: "rose", label: "settings.themeRose", scheme: "light" },
   { id: "dark", label: "settings.themeDark", scheme: "dark" },
   { id: "pine", label: "settings.themePine", scheme: "dark" },
@@ -33,4 +35,6 @@ export function isDarkTheme(theme: ResolvedTheme): boolean {
 }
 
 // Apply the saved palette before first paint, including when storage is blocked.
-export const THEME_INIT_SCRIPT = `(function(){var t="auto";try{var s=localStorage.getItem("pi-theme");if(${JSON.stringify(THEME_OPTIONS.map((option) => option.id))}.includes(s))t=s}catch(e){}if(t==="auto")t=window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";var r=document.documentElement;r.dataset.theme=t;r.classList.toggle("dark",${JSON.stringify(DARK_THEMES)}.includes(t))})();`;
+// Without a stored choice the fork opens on its own palette, not on the system scheme;
+// `auto` (System) is still an option in Settings and still follows the scheme.
+export const THEME_INIT_SCRIPT = `(function(){var t="lucas";try{var s=localStorage.getItem("pi-theme");if(${JSON.stringify(THEME_OPTIONS.map((option) => option.id))}.includes(s))t=s}catch(e){}if(t==="auto")t=window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";var r=document.documentElement;r.dataset.theme=t;r.classList.toggle("dark",${JSON.stringify(DARK_THEMES)}.includes(t))})();`;
