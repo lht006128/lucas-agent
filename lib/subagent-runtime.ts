@@ -1135,7 +1135,22 @@ export function createSubagentController(
     await wrapper.inner.steer(message.trim());
   }
 
+  /**
+   * A `review` run whose whole report is `OK`: there is nothing to tell the parent, and waking it
+   * (or steering the report into its run) would spend a turn on every reviewed step. The result is
+   * still there for `get_subagent_result`, and the run still shows in the Agents panel.
+   */
+  function isCleanReview(run: SubagentRunInfo): boolean {
+    // Fail open on a run whose result was not recorded: only a report we can read is silence.
+    if (run.profile !== "review" || run.status !== "completed" || typeof run.result !== "string") return false;
+    return /^ok[.!。！]?$/i.test(run.result.trim());
+  }
+
   async function notifyParent(run: SubagentRunInfo): Promise<void> {
+    if (isCleanReview(run)) {
+      markResultConsumed(run);
+      return;
+    }
     const pending = { sessionId: run.sessionId, parentSessionId: run.parentSessionId, completedAt: run.completedAt, since: Date.now() };
     const notifications = getParentNotifications();
     notifications.add(pending);

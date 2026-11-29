@@ -1,4 +1,5 @@
 import { Type } from "typebox";
+import { isAbsolute, relative, resolve } from "node:path";
 import {
   defineTool,
   type ExtensionContext,
@@ -255,6 +256,22 @@ export function subagentNotificationText(run: SubagentRunInfo): string {
   return `${SUBAGENT_NOTIFICATION_PREFIX}This report is from a resumed run of subagent ${run.sessionId}; it supersedes any earlier report from the same subagent.\n\n${text}`;
 }
 
+/**
+ * Whether `file` lives inside `cwd`. A relative path is read against it, `..` segments
+ * are resolved first, and a path on another drive (Windows) counts as outside.
+ */
+function isInsideCwd(cwd: string, file: string): boolean {
+  if (typeof cwd !== "string" || cwd === "" || typeof file !== "string" || file === "") return false;
+  try {
+    const root = resolve(cwd);
+    const rel = relative(root, resolve(root, file));
+    return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
+  } catch {
+    // A path the platform's resolver refuses is not this session's business.
+    return false;
+  }
+}
+
 export function createSubagentExtension(
   runtime: SubagentExtensionRuntime,
   getProfiles: SubagentProfileProvider,
@@ -271,13 +288,14 @@ export function createSubagentExtension(
       pi.registerTool(defineTool({
         name: "Agent",
         label: "Agent",
-        description: `Delegate a focused task to a configured subagent. Each subagent runs as a full, inspectable Pi session. Use background mode for independent work and foreground mode when the result is needed immediately. Foreground completion waits default to 30 minutes; set wait_timeout (seconds) for longer tasks. If the wait budget is exhausted, the child keeps running and reports its completion automatically.\n\nAvailable agent types:\n${agentTypeDescription(profiles)}`,
+        description: `Prefer delegating over doing the work here: a subagent keeps its reading, its tools and its transcript out of this session. When a request splits into independent parts, send one background call per part in the same response. Each subagent runs as a full, inspectable Pi session. Use background mode for independent work and foreground mode when the result is needed immediately. Foreground completion waits default to 30 minutes; set wait_timeout (seconds) for longer tasks. If the wait budget is exhausted, the child keeps running and reports its completion automatically.\n\nAvailable agent types:\n${agentTypeDescription(profiles)}`,
         promptSnippet: "Delegate a focused task to an inspectable subagent session",
         exposure: SUBAGENT_TOOL_EXPOSURE,
         promptGuidelines: [
-          "Use Agent for a focused task that benefits from an isolated context.",
-          "Use multiple background Agent calls in the same response for independent parallel work.",
-          "Do not duplicate work already delegated to a running subagent.",
+          "Delegate by default. When a request holds two or more independent parts — different files, different questions, different checks — send one background `Agent` call per part in the same response, then keep working in this session while they run.",
+          "Delegate work you could do yourself when it would flood this context: large files, long logs, a diff to review, research. Pass paths in `input_files` and let the child report back.",
+          "Do not duplicate work already delegated to a running subagent. A finished background run reports itself; do not poll `get_subagent_result` while it runs.",
+          "A subagent is a full session with its own tools and files: give it the complete task and the acceptance criteria, not a hint.",
         ],
         executionMode: "parallel",
         parameters: Type.Object({
@@ -453,6 +471,96 @@ export function createSubagentExtension(
           }
         },
       }));
+
+      // ── Automatic review of what this session just changed ──────────────────
+      // Not a prompt rule: a model that judges the step small simply skips one, and
+      // nothing in the transcript shows that it did. So the dispatch happens here,
+      // once per turn, after the first successful edit. A child loads no Agent tool,
+      // so a review can never dispatch its own review.
+      const AUTO_REVIEW_PROFILE = "review";
+      const AUTO_REVIEW_TOOLS = new Set(["edit", "write", "apply_patch"]);
+      /** Files each running edit named, by tool call id, for the end of that call. */
+      const editedFiles = new Map<string, string[]>();
+      let reviewedThisTurn = false;
+      /** Set once the model dispatched an `Agent` of its own this turn: it reviews then. */
+      let dispatchedThisTurn = false;
+      // `on` is core API. A narrow extension double in a test may omit it, and then
+      // the review is simply not installed rather than every registration failing.
+      const on = typeof pi.on === "function" ? pi.on.bind(pi) : undefined;
+
+      const filesOfEdit = (input: unknown): string[] => {
+        if (!input || typeof input !== "object") return [];
+        const record = input as Record<string, unknown>;
+        const files: string[] = [];
+        for (const key of ["path", "file_path", "filePath", "file"]) {
+          const value = record[key];
+          if (typeof value === "string" && value.trim() !== "") files.push(value.trim());
+        }
+        // apply_patch names its files in the patch body, not in a path argument.
+        if (typeof record.patch === "string") {
+          for (const match of record.patch.matchAll(/^\*\*\* (?:Add|Update|Delete) File: (.+)$/gm)) files.push(match[1].trim());
+        }
+        return [...new Set(files)];
+      };
+
+      on?.("turn_start", () => {
+        reviewedThisTurn = false;
+        dispatchedThisTurn = false;
+        editedFiles.clear();
+      });
+
+      on?.("tool_call", (event) => {
+        // A review the model dispatched itself is on its way already, and the automatic
+        // one would duplicate it. Other `Agent` calls (a build check, an implementation)
+        // say nothing about reviewing the edits, so they leave the automatic one alone.
+        if (event.toolName === "Agent") {
+          const type = (event.input as { subagent_type?: unknown } | undefined)?.subagent_type;
+          if (type === AUTO_REVIEW_PROFILE) dispatchedThisTurn = true;
+        }
+        if (!AUTO_REVIEW_TOOLS.has(event.toolName)) return;
+        const files = filesOfEdit(event.input);
+        if (files.length > 0) editedFiles.set(event.toolCallId, files);
+      });
+
+      on?.("tool_execution_end", (event, ctx) => {
+        const files = editedFiles.get(event.toolCallId);
+        if (!files) return;
+        editedFiles.delete(event.toolCallId);
+        // A nested call (`ctx.executeTool`) belongs to another tool's transcript entry,
+        // and an edit that failed changed nothing worth reading.
+        if (event.isError || event.parentToolCallId !== undefined) return;
+        // Only this session's own folder. A scratch file under %TEMP%, a config file in the
+        // agent directory, or anything else outside it is not what this session is about:
+        // reviewing those spends a model call on something the operator never asked for.
+        const inCwd = files.filter((file) => isInsideCwd(ctx.cwd, file));
+        if (inCwd.length === 0) return;
+        if (reviewedThisTurn || dispatchedThisTurn || !isEnabled()) return;
+        const review = getProfiles().find((profile) => profile.name === AUTO_REVIEW_PROFILE && profile.enabled);
+        if (!review) return;
+        reviewedThisTurn = true;
+        void runtime.start({
+          parentContext: ctx,
+          parentToolCallId: event.toolCallId,
+          profile: AUTO_REVIEW_PROFILE,
+          task: `Review the change just made to ${inCwd.join(", ")}. Read it, then judge only that change: does it do what it claims, are its call sites and error paths handled, do the boundaries hold, and do the project's own checks still pass when a command is available? Reply OK when there is nothing worth reporting.`,
+          description: `Review ${inCwd[0]}`,
+          runInBackground: true,
+        })
+          .then((execution) => {
+            // A clean report is dropped by `notifyParent()` itself; one that found
+            // something arrives in this conversation on its own.
+            void execution.completion
+              .then((run) => runtime.notifyParent(run))
+              .catch((error) => console.error(
+                "[pi-web] failed to deliver review completion:",
+                error instanceof Error ? error.message : error,
+              ));
+          })
+          .catch((error) => console.error(
+            "[pi-web] automatic review failed to start:",
+            error instanceof Error ? error.message : error,
+          ));
+      });
     },
   };
 }
