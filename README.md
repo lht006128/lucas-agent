@@ -6,7 +6,7 @@ Local browser UI for the [pi coding agent](https://github.com/earendil-works/pi)
 
 ## LUCAS 定制版
 
-这个 fork 在原版 Pi Web 上做了四件事：LUCAS 品牌与插画主题、由 Pi Web 接管 `todo` 工具（面板可点、输入框上方常驻）、代码级自动复查（编辑成功后自动派 `review` 子代理，回 `OK` 静默）、Agents 面板清理已完成子会话。
+这个 fork 在原版 Pi Web 上做了五件事：LUCAS 品牌与插画主题、由 Pi Web 接管 `todo` 工具（面板可点、输入框上方常驻）、改文件后自动派 `review` 子代理、一轮结束后自动派 `audit` 子代理全量复查、Agents 面板清理已完成子会话。
 
 **克隆后必须跑一次：**
 
@@ -16,17 +16,20 @@ npm run setup:lucas      # 只看会做什么：npm run setup:lucas -- --dry-run
 npm run dev              # http://127.0.0.1:30141
 ```
 
-`setup:lucas` 把三样用户级配置装进 `~/.pi/agent`（Windows 是 `%USERPROFILE%\.pi\agent`）：
+`setup:lucas` 把四样用户级配置装进 `~/.pi/agent`（Windows 是 `%USERPROFILE%\.pi\agent`）：
 
 | 文件 | 作用 | 缺了会怎样 |
 | --- | --- | --- |
 | `APPEND_SYSTEM.md` | 全局追加规则（五阶段流程、中文回复、举一反三） | 规则不生效，行为退回原版 |
-| `agents/review.md` | 自动复查用的 `review` profile | **自动复查静默不触发**，没有任何报错 |
+| `agents/review.md` | 自动复查用的 `review` profile（改文件后单个文件复查） | **自动复查静默不触发**，没有任何报错 |
+| `agents/audit.md` | 结束审计用的 `audit` profile（一轮结束后全量复查，不限轮次） | 结束审计静默不触发 |
 | `settings.json` | 合并 `defaultTools`（含 `powershell`） | 用回 pi 默认工具集 |
 
 脚本只增不删：内容已一样就跳过，被覆盖的旧文件先备份成 `<文件名>.bak-<时间戳>`，`settings.json` 里已经显式禁用的工具（`-edit` 这种）不会被重新打开。
 
 验证自动复查是否生效：让 agent 改一个工作目录内的文件，Agents 面板应出现一个 `review` 子会话；只回 `OK` 的不打扰主会话。
+
+还有一个 `audit`：主 agent 结束一轮后（且这一轮确实改过文件），后台再起一个子代理把**整轮改动**从头检查一遍。它没有 `max_turns` 上限，想读多久读多久；同样只回 `OK` 时不打扰主会话，也不阻塞你继续提问。被中断（Escape）或报错结束的那一轮不审——那种情况半成品会被当成已完成。
 
 **[Try the interactive demo →](https://agegr.github.io/pi-web/)** The real Pi Web UI runs entirely in your browser, with sample sessions, files and models. There is nothing to install; replies are pre-written and no model is called.
 

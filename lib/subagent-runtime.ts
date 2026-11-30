@@ -426,6 +426,8 @@ function takeResultConsumed(run: SubagentRunIdentity): boolean {
 }
 
 const PARENT_NOTIFICATION_TYPE = "pi-web:subagent-notification";
+/** Profiles whose `OK` means "nothing to report": those never wake the parent. */
+const SILENT_REPORT_PROFILES = new Set(["review", "audit"]);
 
 function parentNotificationMessage(run: SubagentRunInfo) {
   return {
@@ -1141,8 +1143,12 @@ export function createSubagentController(
    * still there for `get_subagent_result`, and the run still shows in the Agents panel.
    */
   function isCleanReview(run: SubagentRunInfo): boolean {
-    // Fail open on a run whose result was not recorded: only a report we can read is silence.
-    if (run.profile !== "review" || run.status !== "completed" || typeof run.result !== "string") return false;
+    // A report that found nothing is the one thing that should not wake the parent.
+    // Both automatic checkers answer `OK`, and both run in the background: a foreground
+    // run whose result was asked for still has to come back. A run whose result was not
+    // recorded is never silence.
+    if (!SILENT_REPORT_PROFILES.has(run.profile) || run.runInBackground !== true) return false;
+    if (run.status !== "completed" || typeof run.result !== "string") return false;
     return /^ok[.!。！]?$/i.test(run.result.trim());
   }
 

@@ -256,6 +256,7 @@ console.log(`  安装到: ${agentDir}\n`);
 
 installFile("APPEND_SYSTEM.md", join(agentDir, "APPEND_SYSTEM.md"));
 installFile(join("agents", "review.md"), join(agentDir, "agents", "review.md"));
+installFile(join("agents", "audit.md"), join(agentDir, "agents", "audit.md"));
 await mergeSettings(join(agentDir, "settings.json"));
 
 for (const line of done) console.log(`  ✓ ${line}`);

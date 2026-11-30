@@ -478,9 +478,23 @@ export function createSubagentExtension(
       // once per turn, after the first successful edit. A child loads no Agent tool,
       // so a review can never dispatch its own review.
       const AUTO_REVIEW_PROFILE = "review";
+      // End-of-run audit: one child checks the whole turn after the agent stops. The
+      // per-edit review above catches a bad file early; this one sees the turn as a
+      // whole (several files, call sites across them, whether the checks still pass).
+      // The `audit` profile carries no `max_turns`, so it may read as long as it needs.
+      const AUTO_AUDIT_PROFILE = "audit";
       const AUTO_REVIEW_TOOLS = new Set(["edit", "write", "apply_patch"]);
       /** Files each running edit named, by tool call id, for the end of that call. */
       const editedFiles = new Map<string, string[]>();
+      /** Every in-cwd file this turn changed, for the per-edit review. */
+      const changedThisTurn: string[] = [];
+      /** The same across the whole run: `agent_end` fires once, after all of its turns. */
+      /** Every in-cwd file this run changed: `agent_settled` fires once, after all turns. */
+      const changedThisRun: string[] = [];
+      /** The last thing the user asked, captured at `agent_end` for the audit prompt. */
+      let runAsked = "";
+      /** Set when the run's last assistant message says it was aborted or failed. */
+      let runEndedBadly = false;
       let reviewedThisTurn = false;
       /** Set once the model dispatched an `Agent` of its own this turn: it reviews then. */
       let dispatchedThisTurn = false;
@@ -507,6 +521,7 @@ export function createSubagentExtension(
         reviewedThisTurn = false;
         dispatchedThisTurn = false;
         editedFiles.clear();
+        changedThisTurn.length = 0;
       });
 
       on?.("tool_call", (event) => {
@@ -534,6 +549,10 @@ export function createSubagentExtension(
         // reviewing those spends a model call on something the operator never asked for.
         const inCwd = files.filter((file) => isInsideCwd(ctx.cwd, file));
         if (inCwd.length === 0) return;
+        for (const file of inCwd) {
+          if (!changedThisTurn.includes(file)) changedThisTurn.push(file);
+          if (!changedThisRun.includes(file)) changedThisRun.push(file);
+        }
         if (reviewedThisTurn || dispatchedThisTurn || !isEnabled()) return;
         const review = getProfiles().find((profile) => profile.name === AUTO_REVIEW_PROFILE && profile.enabled);
         if (!review) return;
@@ -560,6 +579,97 @@ export function createSubagentExtension(
             "[pi-web] automatic review failed to start:",
             error instanceof Error ? error.message : error,
           ));
+      });
+      // ── End-of-run audit ─────────────────────────────────────────────
+      // The agent stopped and its answer is out. One background child then reads the
+      // whole turn: every file it touched, together, plus the project's own checks.
+      // It reports only when something is wrong — a clean report never reaches the
+      // parent, so this costs the conversation nothing after the run has ended.
+      /** The text of the last user message: what the run was asked to do. */
+      const lastUserText = (messages: readonly unknown[]): string => {
+        for (let index = messages.length - 1; index >= 0; index -= 1) {
+          const message = messages[index] as { role?: unknown; content?: unknown } | undefined;
+          if (message?.role !== "user") continue;
+          const content = message.content;
+          if (typeof content === "string") return content;
+          if (Array.isArray(content)) {
+            return content
+              .filter((block): block is { type: string; text: string } => {
+                const record = block as { type?: unknown; text?: unknown } | undefined;
+                return record?.type === "text" && typeof record.text === "string";
+              })
+              .map((block) => block.text)
+              .join("\n");
+          }
+          return "";
+        }
+        return "";
+      };
+
+      /** Why the run stopped, when it says: an aborted or failed run left half a change. */
+      const endedBadly = (messages: readonly unknown[]): boolean => {
+        for (let index = messages.length - 1; index >= 0; index -= 1) {
+          const message = messages[index] as { role?: unknown; stopReason?: unknown } | undefined;
+          if (message?.role !== "assistant") continue;
+          return message.stopReason === "aborted" || message.stopReason === "error";
+        }
+        return false;
+      };
+
+      on?.("agent_end", (event) => {
+        // The request that started the run, kept for the audit: `agent_settled` carries
+        // no messages, and without the ask an auditor can only guess what "done" means.
+        const asked = lastUserText(event.messages);
+        if (asked) runAsked = asked;
+        // A run that failed or was aborted leaves half a change; its report would land
+        // in a conversation that already has the failure.
+        if (endedBadly(event.messages)) runEndedBadly = true;
+      });
+
+      // `agent_settled` is the real boundary: retries, compaction recovery and queued
+      // follow-ups all continue after `agent_end`, so auditing there judges half a run.
+      on?.("agent_settled", (event, ctx) => {
+        const bad = runEndedBadly;
+        const files = [...changedThisRun];
+        // Clear before the guards: stale files must never leak into the next run.
+        changedThisRun.length = 0;
+        runEndedBadly = false;
+        if (!isEnabled() || event.aborted || bad) return;
+        if (files.length === 0) return;
+        const audit = getProfiles().find((profile) => profile.name === AUTO_AUDIT_PROFILE && profile.enabled);
+        // No profile installed: stay quiet. The install script is what puts it there.
+        if (!audit) return;
+        // The child has no context of its own, so the request that started the run has to
+        // travel with it: without it the audit can only guess what "done" means.
+        const asked = runAsked.slice(0, 2000);
+        void runtime.start({
+          parentContext: ctx,
+          // No tool call to link back to: the run ended, that is the trigger.
+          parentToolCallId: "",
+          profile: AUTO_AUDIT_PROFILE,
+          task: `A run just ended. What was asked of it:\n\n${asked || "(the request was not recorded)"}\n\nIt changed: ${files.join(", ")}.\n\nRead those files and judge the run end to end: does it do what was asked, are the call sites in other files updated, are error paths and boundaries handled, did it leave debug code or dead branches behind, do the project's own checks (typecheck, tests) still pass, and is anything it reported as done actually not done? Report only real problems. Reply OK when there is nothing worth reporting.`,
+          description: `Audit ${files.length} file${files.length === 1 ? "" : "s"}`,
+          runInBackground: true,
+        })
+          .then((execution) => {
+            void execution.completion
+              .then((run) => runtime.notifyParent(run))
+              .catch((error) => console.error(
+                "[pi-web] failed to deliver audit completion:",
+                error instanceof Error ? error.message : error,
+              ));
+          })
+          .catch((error) => {
+            // The files are put back so a later turn can still be audited; the run ended
+            // either way, and losing them silently is worse than a duplicate audit.
+            for (const file of files) {
+              if (!changedThisRun.includes(file)) changedThisRun.push(file);
+            }
+            console.error(
+              "[pi-web] automatic audit failed to start:",
+              error instanceof Error ? error.message : error,
+            );
+          });
       });
     },
   };
