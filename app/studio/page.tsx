@@ -1,9 +1,11 @@
 "use client";
 
-// A new front end, written from scratch: no class names, tokens or layout from the
-// Pi Web UI are used here. It talks to the same server (the session list and
-// `/api/agent/new`), so the old interface stays available at `/` while this one is
-// built out.
+// A front end of its own: none of the Pi Web class names or tokens are used here.
+// It talks to the same server (session list, `/api/agent/new`), so the old interface
+// stays available at `/` while this one is built out.
+//
+// Only what the server can actually do is on screen: no placeholders for panels that
+// do not exist yet.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import "./studio.css";
 
@@ -18,30 +20,11 @@ type SessionRow = {
 
 type Group = { name: string; rows: SessionRow[] };
 
-const NAV = [
-  { label: "新建任务", icon: "＋" },
-  { label: "Mini App", icon: "▦" },
-  { label: "插件 · 技能", icon: "✧" },
-  { label: "定时", icon: "◷" },
-  { label: "资料空间", icon: "▤" },
-  { label: "网站", icon: "▣" },
-  { label: "远程", icon: "⌁" },
-];
-
-const CAPS = [
-  { label: "图片生成", badge: "New", tone: "new" },
-  { label: "视频生成", badge: "H3", tone: "h3" },
-  { label: "编程开发", badge: "", tone: "" },
-  { label: "Vibe Coding", badge: "", tone: "" },
-  { label: "问问 MCode", badge: "", tone: "" },
-];
-
 function groupSessions(rows: SessionRow[]): Group[] {
   const map = new Map<string, SessionRow[]>();
   for (const row of rows) {
     const root = row.projectRoot?.trim() ?? "";
-    // A project is its directory: the last segment is the name a person recognises.
-    const name = root === "" ? "未分组" : root.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || root;
+    const name = root === "" ? "其他会话" : root.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || root;
     const list = map.get(name) ?? [];
     list.push(row);
     map.set(name, list);
@@ -56,6 +39,7 @@ export default function StudioPage() {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [prompt, setPrompt] = useState("");
   const [cwd, setCwd] = useState("");
+  const [defaultCwd, setDefaultCwd] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
 
@@ -65,18 +49,11 @@ export default function StudioPage() {
       if (!res.ok) throw new Error(`session list: HTTP ${res.status}`);
       const body = (await res.json()) as { sessions?: SessionRow[] };
       setRows(Array.isArray(body.sessions) ? body.sessions : []);
+      setError("");
     } catch (cause) {
       // An empty list and a broken one look the same otherwise.
       setError(cause instanceof Error ? cause.message : String(cause));
     }
-  }, []);
-
-  const [defaultCwd, setDefaultCwd] = useState("");
-  useEffect(() => {
-    void fetch("/api/default-cwd", { method: "POST", cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((body: { cwd?: string } | null) => setDefaultCwd(body?.cwd ?? ""))
-      .catch(() => setDefaultCwd(""));
   }, []);
 
   useEffect(() => {
@@ -91,8 +68,8 @@ export default function StudioPage() {
     setSending(true);
     setError("");
     try {
-      // The directory is required by the server; arriving before the mount fetch
-      // resolved must not turn a send into a 400.
+      // The server requires a directory; a fetch still in flight must not turn a send
+      // into a 400, so resolve it here when it is not known yet.
       let target = cwd.trim() || defaultCwd;
       if (target === "") {
         const res = await fetch("/api/default-cwd", { method: "POST", cache: "no-store" });
@@ -101,6 +78,7 @@ export default function StudioPage() {
         if (target !== "") setDefaultCwd(target);
       }
       if (target === "") throw new Error("无法确定工作目录，请填写一个");
+
       const res = await fetch("/api/agent/new", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -112,12 +90,9 @@ export default function StudioPage() {
         error?: string;
       };
       if (!res.ok || body.error) throw new Error(body.error ?? `HTTP ${res.status}`);
-      // The id is returned at the top level; `data` is the command's own result.
       const id = body.sessionId ?? body.data?.sessionId;
-      // The conversation view is still the old UI; this front end owns the entry point
-      // until its own transcript is written.
-      if (id) window.location.href = `/?session=${encodeURIComponent(id)}`;
-      else setPrompt("");
+      if (!id) throw new Error("服务器没有返回会话 id");
+      window.location.href = `/?session=${encodeURIComponent(id)}`;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -130,42 +105,35 @@ export default function StudioPage() {
       <aside className="st-rail">
         <div className="st-rail-top">
           <button className="st-icon" title="切换侧栏" aria-label="切换侧栏">▤</button>
-          <button className="st-icon" title="搜索" aria-label="搜索">⌕</button>
+          <button className="st-icon" title="搜索会话" aria-label="搜索会话">⌕</button>
         </div>
 
-        <nav className="st-nav">
-          {NAV.map((item) => (
-            <button key={item.label} className="st-nav-item">
-              <span className="st-nav-icon">{item.icon}</span>
-              <span>{item.label}</span>
-              {item.label === "新建任务" && <span className="st-nav-hint">⇧</span>}
-            </button>
-          ))}
-        </nav>
+        <button className="st-new" onClick={() => void load()}>
+          <span className="st-plus">＋</span>
+          <span>新建任务</span>
+          <span className="st-key">⇧</span>
+        </button>
 
         <div className="st-scroll">
-          {groups.length > 0 && (
-            <div className="st-group-title">
-              <span>项目</span>
-            </div>
-          )}
           {groups.map((group) => (
             <div key={group.name} className="st-group">
               <button
                 className="st-folder"
                 onClick={() => setCollapsed((prev) => ({ ...prev, [group.name]: !prev[group.name] }))}
               >
-                <span className="st-folder-icon">▸</span>
-                <span>{group.name}</span>
+                <span className={`st-caret${collapsed[group.name] ? " is-closed" : ""}`}>▸</span>
+                <span className="st-folder-name">{group.name}</span>
+                <span className="st-count">{group.rows.length}</span>
               </button>
               {!collapsed[group.name] &&
-                group.rows.slice(0, 12).map((row) => (
+                group.rows.map((row) => (
                   <a key={row.id} className="st-row" href={`/?session=${encodeURIComponent(row.id)}`}>
-                    {row.name?.trim() || row.id.slice(0, 24)}
+                    {row.name?.trim() || row.id.slice(0, 22)}
                   </a>
                 ))}
             </div>
           ))}
+          {groups.length === 0 && <div className="st-empty">还没有会话</div>}
         </div>
 
         <div className="st-rail-foot">
@@ -177,7 +145,7 @@ export default function StudioPage() {
 
       <main className="st-main">
         <div className="st-hero">
-          <div className="st-mark">◆</div>
+          <div className="st-mark">✦</div>
           <h1 className="st-greeting">这个代码修完，今天就收工</h1>
 
           <div className="st-composer">
@@ -195,12 +163,12 @@ export default function StudioPage() {
               }}
             />
             <div className="st-bar">
-              <button className="st-tool" title="添加">＋</button>
+              <button className="st-tool" title="添加附件">＋</button>
               <button className="st-tool" title="工具">⌗</button>
-              <span className="st-perm">◷ 始终授权</span>
+              <span className="st-perm">始终授权</span>
               <span className="st-spacer" />
-              <span className="st-model">M3.1-Flash <span className="st-dim">max</span> ▾</span>
-              <button className="st-tool" title="语音">◍</button>
+              <span className="st-model">M3.1-Flash <span className="st-dim">max</span></span>
+              <button className="st-tool" title="语音输入">◍</button>
               <button className="st-send" onClick={() => void start()} disabled={sending} title="发送">
                 {sending ? "…" : "↑"}
               </button>
@@ -214,19 +182,10 @@ export default function StudioPage() {
               value={cwd}
               onChange={(event) => setCwd(event.target.value)}
             />
-            <span className="st-chip">▤ 本地</span>
+            <span className="st-chip">本地</span>
           </div>
 
           {error !== "" && <div className="st-error">{error}</div>}
-
-          <div className="st-caps">
-            {CAPS.map((cap) => (
-              <button key={cap.label} className="st-cap">
-                <span>{cap.label}</span>
-                {cap.badge !== "" && <span className={`st-badge st-badge-${cap.tone}`}>{cap.badge}</span>}
-              </button>
-            ))}
-          </div>
         </div>
       </main>
     </div>
