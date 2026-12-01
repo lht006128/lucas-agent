@@ -33,9 +33,6 @@ COPY --from=build --chown=node:node /app/bin ./bin
 COPY --from=build --chown=node:node /app/.next ./.next
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/public ./public
-# The seed templates: without them an image that is not started with
-# PI_CODING_AGENT_DIR has no APPEND_SYSTEM.md and no review/audit profile.
-COPY --from=build --chown=node:node /app/lucas-setup ./lucas-setup
 COPY --from=build --chown=node:node /app/next.config.ts /app/package.json ./
 USER node
 
