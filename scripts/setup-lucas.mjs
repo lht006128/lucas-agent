@@ -285,10 +285,14 @@ if (failed.length > 0) {
   if (configured) {
     console.log("\n下一步：重启 pi-web 或桌面客户端（或 reload 一次），让新 profile 被读到。");
     console.log("验证自动复查：让 agent 改一个文件，Agents 面板应出现一个 review 子会话。");
-  } else {
-    // The app points PI_CODING_AGENT_DIR at its own runtime/agent and never reads
-    // this directory, so promising a restart would be a lie.
-    console.log(`\n已装到 ${agentDir}，但桌面客户端默认读自己的 runtime/agent。`);
-    console.log("要让客户端用这份配置：启动前设 PI_CODING_AGENT_DIR 指向同一个目录。");
   }
+}
+
+// Said on every run that installed into an unconfigured directory, including a
+// second run with nothing to do: the desktop client forces PI_CODING_AGENT_DIR to
+// its own runtime/agent and never reads this one, so silence here would let the
+// operator believe it is in effect.
+if (!configured && failed.length === 0) {
+  console.log(`\n注意：已装到 ${agentDir}，而桌面客户端默认读自己的 runtime/agent。`);
+  console.log("要让客户端用这份配置：启动前设 PI_CODING_AGENT_DIR 指向同一个目录。");
 }
