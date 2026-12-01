@@ -41,7 +41,7 @@ npm run dev              # http://127.0.0.1:30141
 
 这时一个空目录启动会播种到 `<app>/runtime/agent`。要改用你原本的 pi 数据目录，注意：**显式指定的目录不会被自动播种**，得把四样配置装进去，否则换个目录就等于换了规则和 profile：
 
-```bash
+```powershell
 $env:PI_CODING_AGENT_DIR = "$env:USERPROFILE\.pi\agent"
 npm run setup:lucas      # 装到上面指定的目录
 npm run dev
