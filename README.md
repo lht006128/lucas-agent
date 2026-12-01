@@ -10,10 +10,12 @@ Local browser UI for the [pi coding agent](https://github.com/earendil-works/pi)
 
 ```bash
 npm install                 # 含 Electron
-npm run build               # 或 npm run desktop:build（构建后直接开窗口）
+npm run build               # 生产构建；若 --webpack 在本机 OOM，用 npx next build
 npm run desktop             # 桌面窗口
 npm run desktop:dev         # 开发模式，不构建
 ```
+
+> 构建注意：`npm run build` 走 `next build --webpack`（CI 与发布用），在本机可能因内存不足或 `EPERM: readlink` 失败；`npx next build`（Turbopack）实测 54 秒通过。两者产物都在 `.next/`，Electron 不关心用哪个。
 
 **agent 目录**：默认 `<app>/runtime/agent`，首启动自动播种（`APPEND_SYSTEM.md`、`agents/review.md`、`agents/audit.md`、`settings.json`），播种过一次就永不覆盖。覆盖方式：
 
@@ -29,12 +31,27 @@ PI_CODING_AGENT_DIR > LUCAS_AGENT_DIR > <app>/runtime/agent
 
 这个 fork 在原版 Pi Web 上做了五件事：LUCAS 品牌与插画主题、由 Pi Web 接管 `todo` 工具（面板可点、输入框上方常驻）、改文件后自动派 `review` 子代理、一轮结束后自动派 `audit` 子代理全量复查、Agents 面板清理已完成子会话。
 
-**克隆后必须跑一次：**
+**桌面客户端不需要任何安装步骤**：上面四样默认文件在首次启动时自动播种到 `runtime/agent`。`settings.json` 只在缺 `defaultTools` 时才补写那一项，其余内容不动。
+
+### 只在浏览器里跑（可选）
+
+不想用 Electron、只想要网页版，或者想用自己已有的 `~/.pi/agent`：
 
 ```bash
-npm install
-npm run setup:lucas      # 只看会做什么：npm run setup:lucas -- --dry-run
 npm run dev              # http://127.0.0.1:30141
+```
+
+这时一个空目录启动会播种到 `<app>/runtime/agent`。要改用你原本的 pi 数据目录：
+
+```bash
+$env:PI_CODING_AGENT_DIR = "$env:USERPROFILE\.pi\agent"
+npm run dev
+```
+
+想反过来手动把 LUCAS 的四样配置装进 `~/.pi/agent`（老方式，带备份与合并保护）：
+
+```bash
+npm run setup:lucas      # 预览：npm run setup:lucas -- --dry-run
 ```
 
 `setup:lucas` 把四样用户级配置装进 `~/.pi/agent`（Windows 是 `%USERPROFILE%\.pi\agent`）：
