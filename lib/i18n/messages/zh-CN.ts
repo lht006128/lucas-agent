@@ -55,7 +55,7 @@ export const zhCNLocale: LocalePlugin = {
     "settings.themeRose": "蔷薇",
     "settings.themePine": "松夜",
     "settings.themeSand": "暖沙",
-    "settings.themeLucas": "Lucas 暖阳",
+    "settings.themeLucas": "Studio 石墨",
     "settings.themeLilac": "丁香",
     "settings.themeSlate": "岩蓝",
     "settings.themeDusk": "暮紫",

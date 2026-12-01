@@ -1,7 +1,7 @@
 // Settings shows these as swatches: System, the light row, the dark row, then a row of three:
 // the high-contrast pair and Zenburn.
 // The rows line up by hue: each light theme sits above its dark counterpart; Rose and Slate have none.
-// Lucas is the fork's default: `sand`'s warm neighbours, taken from the artwork the logo is cut from.
+// lucas is the fork's default: the Studio palette (graphite on paper, one ink accent).
 export const THEME_OPTIONS = [
   { id: "auto", label: "settings.themeSystem", scheme: null },
   { id: "light", label: "settings.themeLight", scheme: "light" },

@@ -55,7 +55,7 @@ export const enLocale: LocalePlugin = {
     "settings.themeRose": "Rose",
     "settings.themePine": "Pine",
     "settings.themeSand": "Sand",
-    "settings.themeLucas": "Lucas",
+    "settings.themeLucas": "Studio",
     "settings.themeLilac": "Lilac",
     "settings.themeSlate": "Slate",
     "settings.themeDusk": "Dusk",
