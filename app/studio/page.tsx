@@ -18,7 +18,7 @@ type SessionRow = {
   projectKey?: string;
 };
 
-type Group = { name: string; rows: SessionRow[] };
+type Group = { key: string; name: string; rows: SessionRow[] };
 
 function groupSessions(rows: SessionRow[]): Group[] {
   const map = new Map<string, Group>();
@@ -27,7 +27,7 @@ function groupSessions(rows: SessionRow[]): Group[] {
     // Two projects can end in the same folder name; the server's key keeps them apart.
     const key = row.projectKey?.trim() || root || "~";
     const label = root === "" ? "其他会话" : root.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || root;
-    const group = map.get(key) ?? { name: label, rows: [] };
+    const group = map.get(key) ?? { key, name: label, rows: [] };
     group.rows.push(row);
     map.set(key, group);
   }
@@ -119,16 +119,16 @@ export default function StudioPage() {
 
         <div className="st-scroll">
           {groups.map((group) => (
-            <div key={group.name} className="st-group">
+            <div key={group.key} className="st-group">
               <button
                 className="st-folder"
-                onClick={() => setCollapsed((prev) => ({ ...prev, [group.name]: !prev[group.name] }))}
+                onClick={() => setCollapsed((prev) => ({ ...prev, [group.key]: !prev[group.key] }))}
               >
-                <span className={`st-caret${collapsed[group.name] ? " is-closed" : ""}`}>▸</span>
+                <span className={`st-caret${collapsed[group.key] ? " is-closed" : ""}`}>▸</span>
                 <span className="st-folder-name">{group.name}</span>
                 <span className="st-count">{group.rows.length}</span>
               </button>
-              {!collapsed[group.name] &&
+              {!collapsed[group.key] &&
                 group.rows.map((row) => (
                   <a key={row.id} className="st-row" href={`/studio/session/${encodeURIComponent(row.id)}`}>
                     {row.name?.trim() || row.id.slice(0, 22)}
