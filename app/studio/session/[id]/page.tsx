@@ -8,7 +8,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import "../../studio.css";
 
-type Block = { type: string; text?: string; name?: string };
+type Block = { type: string; text?: string; toolName?: string; name?: string };
 /** What `/api/sessions/[id]` hands back in `context.messages`. */
 type Message = { role?: string; content?: string | Block[] };
 
@@ -23,7 +23,10 @@ function textOf(content: string | Block[] | undefined): string {
 
 function toolNames(content: string | Block[] | undefined): string[] {
   if (!Array.isArray(content)) return [];
-  return content.filter((block) => block.type === "toolCall").map((block) => String(block.name ?? "tool"));
+  // The server normalizes tool calls to `toolName`; older transcripts use `name`.
+  return content
+    .filter((block) => block.type === "toolCall")
+    .map((block) => String(block.toolName ?? block.name ?? "tool"));
 }
 
 /** A run reports itself here; its presence is what keeps the view polling. */
@@ -80,13 +83,9 @@ export default function StudioSessionPage() {
     }
   }, [id]);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  // This route renders for every session, and the component instance is reused across
-  // a switch: everything that belongs to the old one is dropped here, and the render
-  // below ignores anything stamped with a different id.
+  // This route renders for every session and the component instance is reused across a
+  // switch. The reset must run before the first read, and it invalidates any read that
+  // is still in flight for the previous id — hence its place above the load effect.
   useEffect(() => {
     newest.current += 1;
     setMessages(null);
@@ -97,23 +96,36 @@ export default function StudioSessionPage() {
     setRunning(false);
     setSending(false);
   }, [id]);
-  const shown = forId === id ? messages : null;
+
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   // A prompt is accepted long before the turn ends, so the view follows the run's own
-  // state rather than the POST's reply.
+  // state rather than the POST's reply. While a turn is active the transcript is
+  // re-read on a slow beat, so the answer appears as it is written instead of only at
+  // the end.
   useEffect(() => {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let readsWhileRunning = 0;
+    let wasRunning = false;
     const tick = async () => {
       if (cancelled) return;
       const active = await isRunning(id);
       if (cancelled) return;
-      setRunning((was) => {
-        // The turn just ended: read the transcript once more to catch its last write.
-        if (was && !active) void load();
-        return active;
-      });
-      timer = setTimeout(tick, active ? 1200 : 4000);
+      // The turn just ended: pi writes the final message as it stops, so one more read
+      // here is what makes the answer appear. Done outside the state updater, which
+      // React may run twice.
+      if (wasRunning && !active) void load();
+      wasRunning = active;
+      setRunning(active);
+      if (active) {
+        readsWhileRunning += 1;
+        // Every third beat (≈4s) is enough for a readable stream of updates.
+        if (readsWhileRunning % 3 === 1) void load();
+      }
+      timer = setTimeout(tick, active ? 1300 : 4000);
     };
     void tick();
     return () => {
@@ -151,6 +163,8 @@ export default function StudioSessionPage() {
       if (liveId.current === to) setSending(false);
     }
   };
+
+  const shown = forId === id ? messages : null;
 
   return (
     <div className="st-root">

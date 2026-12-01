@@ -107,7 +107,7 @@ export default function StudioPage() {
     <div className="st-root">
       <aside className="st-rail">
         <div className="st-rail-top">
-          <button className="st-icon" title="切换侧栏" aria-label="切换侧栏">▤</button>
+          <button className="st-icon" title="侧栏开关（未接）" disabled>▤</button>
           <button className="st-icon" title="搜索（未接）" disabled>⌕</button>
         </div>
 
@@ -142,7 +142,7 @@ export default function StudioPage() {
         <div className="st-rail-foot">
           <span className="st-avatar">L</span>
           <span className="st-user">Lucas</span>
-          <button className="st-icon" title="通知" aria-label="通知">◔</button>
+          <button className="st-icon" title="通知（未接）" disabled>◔</button>
         </div>
       </aside>
 

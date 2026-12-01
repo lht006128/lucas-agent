@@ -48,6 +48,7 @@
     "start:lan": "next start -H 0.0.0.0 -p 30141",
     "lint": "eslint .",
     "setup:lucas": "node scripts/setup-lucas.mjs",
+    "check:studio": "node scripts/check-studio.mjs",
     "desktop": "electron .",
     "desktop:dev": "electron . --dev",
     "desktop:build": "next build --webpack && electron .",
