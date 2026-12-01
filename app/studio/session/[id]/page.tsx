@@ -1,63 +1,72 @@
 "use client";
 
-// The conversation view, written for the studio front end. It reads the same session
-// transcript the server already serves and sends through the same agent command API;
-// no Pi Web component or class name is used.
+// The conversation view, written for the studio front end: it reads the session
+// transcript the server already serves and sends through the same agent command API.
+// No Pi Web component or class name is used here.
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import "../../studio.css";
 
-type Block =
-  | { type: "text"; text: string }
-  | { type: "thinking"; thinking?: string }
-  | { type: string; [key: string]: unknown };
+type Block = { type: string; text?: string; name?: string };
+/** What `/api/sessions/[id]` hands back in `context.messages`. */
+type Message = { role?: string; content?: string | Block[] };
 
-type Entry =
-  | { type: "message"; message: { role: "user" | "assistant" | "toolResult"; content: string | Block[] } }
-  | { type: string; [key: string]: unknown };
-
-function textOf(content: string | Block[]): string {
+function textOf(content: string | Block[] | undefined): string {
   if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
   return content
-    .filter((block) => block.type === "text" && typeof (block as { text?: unknown }).text === "string")
-    .map((block) => (block as { text: string }).text)
+    .filter((block) => block.type === "text" && typeof block.text === "string")
+    .map((block) => block.text as string)
     .join("\n");
 }
 
-function toolNames(content: string | Block[]): string[] {
-  if (typeof content === "string") return [];
-  return content
-    .filter((block) => block.type === "toolCall")
-    .map((block) => String((block as { name?: unknown }).name ?? "tool"));
+function toolNames(content: string | Block[] | undefined): string[] {
+  if (!Array.isArray(content)) return [];
+  return content.filter((block) => block.type === "toolCall").map((block) => String(block.name ?? "tool"));
+}
+
+/** A run reports itself here; its presence is what keeps the view polling. */
+async function isRunning(sessionId: string): Promise<boolean> {
+  try {
+    const res = await fetch("/api/agent/running", { cache: "no-store" });
+    if (!res.ok) return false;
+    const body = (await res.json()) as { runningSessionIds?: string[] };
+    return Array.isArray(body.runningSessionIds) && body.runningSessionIds.includes(sessionId);
+  } catch {
+    return false;
+  }
 }
 
 export default function StudioSessionPage() {
   const params = useParams<{ id: string }>();
   const id = params?.id ?? "";
-  const [entries, setEntries] = useState<Entry[]>([]);
+  const [messages, setMessages] = useState<Message[]>([]);
   const [name, setName] = useState("");
   const [prompt, setPrompt] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const bottom = useRef<HTMLDivElement | null>(null);
+  // Responses can land out of order (mount, poll, post-send); only the newest wins.
+  const newest = useRef(0);
 
   const load = useCallback(async () => {
     if (id === "") return;
+    const ticket = ++newest.current;
     try {
       const res = await fetch(`/api/sessions/${encodeURIComponent(id)}?force=1&tail=400`, { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const body = (await res.json()) as {
         info?: { name?: string };
-        context?: { messages?: unknown[] };
+        context?: { messages?: Message[] };
       };
-      // The transcript is served as `context.messages`; the title as `info.name`.
-      const messages = Array.isArray(body.context?.messages) ? (body.context.messages as Entry[]) : [];
-      setEntries(messages);
+      if (ticket !== newest.current) return;
+      setMessages(Array.isArray(body.context?.messages) ? body.context.messages : []);
       setName(body.info?.name?.trim() ?? "");
       setError("");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      if (ticket === newest.current) setError(cause instanceof Error ? cause.message : String(cause));
     }
   }, [id]);
 
@@ -65,24 +74,38 @@ export default function StudioSessionPage() {
     void load();
   }, [load]);
 
-  // A run streams into the session file; polling keeps this view current without a
-  // second event pipeline of its own.
+  // A prompt is accepted long before the turn ends, so the view follows the run's own
+  // state rather than the POST's reply.
   useEffect(() => {
-    if (!busy) return;
-    const timer = setInterval(() => void load(), 1500);
-    return () => clearInterval(timer);
-  }, [busy, load]);
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tick = async () => {
+      if (cancelled) return;
+      const active = await isRunning(id);
+      if (cancelled) return;
+      setRunning((was) => {
+        // The turn just ended: read the transcript once more to catch its last write.
+        if (was && !active) void load();
+        return active;
+      });
+      timer = setTimeout(tick, active ? 1200 : 4000);
+    };
+    void tick();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [id, load]);
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: "end" });
-  }, [entries.length]);
+  }, [messages.length]);
 
   const send = async () => {
     const text = prompt.trim();
-    if (text === "" || busy) return;
-    setBusy(true);
+    if (text === "" || sending) return;
+    setSending(true);
     setError("");
-    setPrompt("");
     try {
       const res = await fetch(`/api/agent/${encodeURIComponent(id)}`, {
         method: "POST",
@@ -91,12 +114,13 @@ export default function StudioSessionPage() {
       });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok || body.error) throw new Error(body.error ?? `HTTP ${res.status}`);
+      setPrompt("");
+      setRunning(true);
       await load();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
-      setPrompt(text);
     } finally {
-      setBusy(false);
+      setSending(false);
     }
   };
 
@@ -118,19 +142,17 @@ export default function StudioSessionPage() {
         <div className="st-rail-foot">
           <span className="st-avatar">L</span>
           <span className="st-user">Lucas</span>
+          <span className={`st-state${running ? " is-live" : ""}`}>{running ? "运行中" : "空闲"}</span>
         </div>
       </aside>
 
       <main className="st-main st-main-thread">
         <div className="st-thread">
-          {entries.map((entry, index) => {
-            const message = (entry as { role?: string; content?: string | Block[] });
-            if (!message || typeof message.content === "undefined") return null;
+          {messages.map((message, index) => {
             const text = textOf(message.content).trim();
             const tools = toolNames(message.content);
             if (text === "" && tools.length === 0) return null;
-            const roleOf = (value?: string) => (value === "user" ? "user" : value === "toolResult" ? "tool" : "assistant");
-            const role = roleOf(message.role);
+            const role = message.role === "user" ? "user" : message.role === "toolResult" ? "tool" : "assistant";
             return (
               <div key={index} className={`st-msg st-msg-${role}`}>
                 {tools.length > 0 && (
@@ -144,6 +166,13 @@ export default function StudioSessionPage() {
               </div>
             );
           })}
+          {running && (
+            <div className="st-msg st-msg-assistant st-msg-live">
+              <span className="st-dot" />
+              <span className="st-dot" />
+              <span className="st-dot" />
+            </div>
+          )}
           <div ref={bottom} />
         </div>
 
@@ -164,10 +193,10 @@ export default function StudioSessionPage() {
               }}
             />
             <div className="st-bar">
-              <span className="st-perm">{busy ? "运行中…" : "始终授权"}</span>
+              <span className="st-perm">{running ? "运行中…" : "始终授权"}</span>
               <span className="st-spacer" />
-              <button className="st-send" onClick={() => void send()} disabled={busy} title="发送">
-                {busy ? "…" : "↑"}
+              <button className="st-send" onClick={() => void send()} disabled={sending} title="发送">
+                {sending ? "…" : "↑"}
               </button>
             </div>
           </div>

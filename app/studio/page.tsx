@@ -21,16 +21,18 @@ type SessionRow = {
 type Group = { name: string; rows: SessionRow[] };
 
 function groupSessions(rows: SessionRow[]): Group[] {
-  const map = new Map<string, SessionRow[]>();
+  const map = new Map<string, Group>();
   for (const row of rows) {
     const root = row.projectRoot?.trim() ?? "";
-    const name = root === "" ? "其他会话" : root.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || root;
-    const list = map.get(name) ?? [];
-    list.push(row);
-    map.set(name, list);
+    // Two projects can end in the same folder name; the server's key keeps them apart.
+    const key = row.projectKey?.trim() || root || "~";
+    const label = root === "" ? "其他会话" : root.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || root;
+    const group = map.get(key) ?? { name: label, rows: [] };
+    group.rows.push(row);
+    map.set(key, group);
   }
-  return [...map.entries()]
-    .map(([name, list]) => ({ name, rows: list.sort((a, b) => (b.modified ?? "").localeCompare(a.modified ?? "")) }))
+  return [...map.values()]
+    .map((group) => ({ ...group, rows: group.rows.sort((a, b) => (b.modified ?? "").localeCompare(a.modified ?? "")) }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -73,11 +75,12 @@ export default function StudioPage() {
       let target = cwd.trim() || defaultCwd;
       if (target === "") {
         const res = await fetch("/api/default-cwd", { method: "POST", cache: "no-store" });
-        const body = (await res.json().catch(() => ({}))) as { cwd?: string };
+        const body = (await res.json().catch(() => ({}))) as { cwd?: string; error?: string };
+        if (!res.ok || body.error) throw new Error(body.error ?? `default-cwd: HTTP ${res.status}`);
         target = body.cwd ?? "";
-        if (target !== "") setDefaultCwd(target);
+        if (target === "") throw new Error("服务器没有返回默认工作目录，请手动填写");
+        setDefaultCwd(target);
       }
-      if (target === "") throw new Error("无法确定工作目录，请填写一个");
 
       const res = await fetch("/api/agent/new", {
         method: "POST",
@@ -105,11 +108,11 @@ export default function StudioPage() {
       <aside className="st-rail">
         <div className="st-rail-top">
           <button className="st-icon" title="切换侧栏" aria-label="切换侧栏">▤</button>
-          <button className="st-icon is-off" title="搜索（未接）" aria-disabled>⌕</button>
+          <button className="st-icon" title="搜索（未接）" disabled>⌕</button>
         </div>
 
-        <button className="st-new" onClick={() => { void load(); setPrompt(""); }}>
-          <span className="st-plus">＋</span>
+        <button className="st-new" onClick={() => void load()}>
+          <span className="st-plus">↻</span>
           <span>刷新列表</span>
           <span className="st-key">⇧</span>
         </button>
@@ -163,12 +166,12 @@ export default function StudioPage() {
               }}
             />
             <div className="st-bar">
-              <button className="st-tool is-off" title="附件（未接）" aria-disabled>＋</button>
-              <button className="st-tool is-off" title="工具（未接）" aria-disabled>⌗</button>
+              <button className="st-tool" title="附件（未接）" disabled>＋</button>
+              <button className="st-tool" title="工具（未接）" disabled>⌗</button>
               <span className="st-perm">始终授权</span>
               <span className="st-spacer" />
               <span className="st-model" title="使用服务端默认模型">默认模型</span>
-              <button className="st-tool is-off" title="语音（未接）" aria-disabled>◍</button>
+              <button className="st-tool" title="语音（未接）" disabled>◍</button>
               <button className="st-send" onClick={() => void start()} disabled={sending} title="发送">
                 {sending ? "…" : "↑"}
               </button>

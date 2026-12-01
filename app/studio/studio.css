@@ -324,8 +324,8 @@
   background: rgba(255, 105, 97, 0.09);
 }
 
-.st-tool.is-off, .st-icon.is-off { opacity: 0.4; cursor: default; }
-.st-tool.is-off:hover, .st-icon.is-off:hover { background: transparent; color: var(--st-muted); }
+.st-tool:disabled, .st-icon:disabled { opacity: 0.35; cursor: default; }
+.st-tool:disabled:hover, .st-icon:disabled:hover { background: transparent; color: var(--st-muted); }
 
 /* ── conversation ─────────────────────────────────────────────────────── */
 .st-main-thread {
@@ -405,4 +405,38 @@
   .st-count,
   .st-row,
   .st-user { display: none; }
+}
+
+/* The rail's live state, and the typing indicator a running turn shows. */
+.st-state { margin-left: auto; color: var(--st-dim); font-size: 11.5px; }
+.st-state.is-live { color: var(--st-accent); }
+
+.st-msg-live { display: flex; align-items: center; gap: 5px; }
+.st-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--st-muted);
+  animation: st-pulse 1.15s ease-in-out infinite;
+}
+.st-dot:nth-child(2) { animation-delay: 0.16s; }
+.st-dot:nth-child(3) { animation-delay: 0.32s; }
+@keyframes st-pulse {
+  0%, 100% { opacity: 0.28; transform: translateY(0); }
+  50% { opacity: 1; transform: translateY(-2px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .st-dot { animation: none; opacity: 0.7; }
+}
+
+/* A message from a tool result is evidence, not prose: small and monospaced. */
+.st-msg-tool .st-msg-text {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  color: var(--st-dim);
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 12px;
+  padding: 8px 12px;
+  max-height: 220px;
+  overflow: auto;
 }
