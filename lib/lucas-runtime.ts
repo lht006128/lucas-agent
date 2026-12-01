@@ -110,14 +110,9 @@ export function seedRuntimeAgentDir(agentDir: string, platform: NodeJS.Platform 
  * environment when it is called, and every path in the app goes through it.
  */
 export function ensureRuntimeAgentDir(env: NodeJS.ProcessEnv = process.env): string {
-  let agentDir: string;
-  try {
-    agentDir = runtimeAgentDir(env);
-  } catch (error) {
-    // A malformed value (a broken `file://` URL, say) must not abort boot.
-    agentDir = defaultRuntimeAgentDir();
-    console.error(`[lucas] unusable agent dir setting, falling back to ${agentDir}: ${error instanceof Error ? error.message : String(error)}`);
-  }
+  // `runtimeAgentDir` never throws: a bad `file://` value is returned as written, and
+  // the `mkdir` below is what reports a location that cannot be used.
+  const agentDir = runtimeAgentDir(env);
   const ownsDirectory = ownsAgentDir(env);
   let seeded: string[] = [];
   try {
