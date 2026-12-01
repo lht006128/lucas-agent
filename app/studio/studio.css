@@ -1,0 +1,330 @@
+/* A front end of its own: none of the Pi Web tokens are used here, so a change to the
+   old stylesheet can neither restyle this screen nor undo it. Dark by default, with a
+   single accent for actions and a warmer one reserved for "new" badges. */
+.st-root {
+  --st-canvas: #17181a;
+  --st-rail: #1c1d1f;
+  --st-raise: #212225;
+  --st-line: #2b2d31;
+  --st-text: #ecedef;
+  --st-muted: #9a9da4;
+  --st-dim: #6f7278;
+  --st-accent: #4c8dff;
+  --st-new: #d98b3a;
+
+  display: flex;
+  height: 100dvh;
+  width: 100%;
+  background: var(--st-canvas);
+  color: var(--st-text);
+  font-family: ui-sans-serif, system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+  font-size: 13.5px;
+  overflow: hidden;
+}
+
+/* ── rail ─────────────────────────────────────────────────────────────── */
+.st-rail {
+  width: 216px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--st-rail);
+  padding: 8px 8px 6px;
+  min-height: 0;
+}
+
+.st-rail-top {
+  display: flex;
+  gap: 2px;
+  padding-bottom: 10px;
+}
+
+.st-icon {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--st-muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+.st-icon:hover { background: var(--st-raise); color: var(--st-text); }
+
+.st-nav { display: flex; flex-direction: column; gap: 1px; }
+
+.st-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--st-text);
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.st-nav-item:hover { background: var(--st-raise); }
+.st-nav-icon { width: 16px; color: var(--st-muted); font-size: 12.5px; }
+.st-nav-hint { margin-left: auto; color: var(--st-dim); font-size: 11px; }
+
+.st-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin-top: 12px;
+  padding-bottom: 8px;
+}
+.st-scroll::-webkit-scrollbar { width: 8px; }
+.st-scroll::-webkit-scrollbar-thumb { background: #2f3136; border-radius: 8px; }
+
+.st-group-title {
+  color: var(--st-dim);
+  font-size: 11.5px;
+  padding: 10px 8px 6px;
+}
+
+.st-folder {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--st-text);
+  font-size: 13px;
+  cursor: pointer;
+}
+.st-folder:hover { background: var(--st-raise); }
+.st-folder-icon { color: var(--st-dim); font-size: 10px; }
+
+.st-row {
+  display: block;
+  padding: 6px 8px 6px 30px;
+  margin-left: 4px;
+  border-left: 1px solid var(--st-line);
+  border-radius: 0 6px 6px 0;
+  color: var(--st-muted);
+  font-size: 12.5px;
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.st-row:hover { background: var(--st-raise); color: var(--st-text); }
+
+.st-rail-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 4px 2px;
+  border-top: 1px solid var(--st-line);
+}
+.st-avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #e0705a, #c1503f);
+  color: #fff;
+  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.st-user { font-size: 13px; }
+.st-rail-foot .st-icon { margin-left: auto; }
+
+/* ── main ─────────────────────────────────────────────────────────────── */
+.st-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow-y: auto;
+  padding: 24px;
+}
+
+.st-hero {
+  width: 100%;
+  max-width: 720px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+
+.st-mark {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(160deg, #3f7cf0, #2f5fd0);
+  color: #fff;
+  font-size: 17px;
+}
+
+.st-greeting {
+  margin: 0;
+  font-size: 27px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  text-align: center;
+}
+
+.st-composer {
+  width: 100%;
+  background: var(--st-raise);
+  border: 1px solid var(--st-line);
+  border-radius: 14px;
+  padding: 12px 12px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
+}
+
+.st-input {
+  width: 100%;
+  resize: none;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--st-text);
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.6;
+  min-height: 44px;
+}
+.st-input::placeholder { color: var(--st-dim); }
+
+.st-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.st-tool {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--st-muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+.st-tool:hover { background: #2a2c30; color: var(--st-text); }
+
+.st-perm { color: var(--st-muted); font-size: 12px; padding: 0 4px; }
+.st-spacer { flex: 1; }
+
+.st-model {
+  color: var(--st-text);
+  font-size: 12.5px;
+  padding: 3px 8px;
+  border-radius: 7px;
+  background: #26282c;
+}
+.st-dim { color: var(--st-dim); }
+
+.st-send {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--st-text);
+  color: #17181a;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.st-send:disabled { opacity: 0.5; cursor: default; }
+
+.st-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  font-size: 12.5px;
+  color: var(--st-muted);
+}
+
+.st-cwd {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 1px solid var(--st-line);
+  border-radius: 8px;
+  padding: 5px 9px;
+  color: var(--st-text);
+  font: inherit;
+  font-size: 12.5px;
+  outline: 0;
+}
+.st-cwd::placeholder { color: var(--st-dim); }
+
+.st-chip {
+  padding: 5px 9px;
+  border: 1px solid var(--st-line);
+  border-radius: 8px;
+  color: var(--st-muted);
+}
+
+.st-error {
+  width: 100%;
+  color: #e0806f;
+  font-size: 12.5px;
+}
+
+.st-caps {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.st-cap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid var(--st-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--st-muted);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.st-cap:hover { border-color: #3a3d43; color: var(--st-text); }
+
+.st-badge {
+  font-size: 10.5px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: #2a2c30;
+}
+.st-badge-new { color: var(--st-new); }
+.st-badge-h3 { color: #b48cf0; }
+
+/* A narrow window keeps the rail as an icon strip rather than eating the composer. */
+@media (max-width: 720px) {
+  .st-rail { width: 60px; padding-left: 4px; padding-right: 4px; }
+  .st-nav-item > span:not(.st-nav-icon),
+  .st-folder > span:not(.st-folder-icon),
+  .st-row,
+  .st-user,
+  .st-group-title { display: none; }
+}

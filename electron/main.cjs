@@ -139,7 +139,7 @@ async function main() {
       autoHideMenuBar: true,
       webPreferences: { contextIsolation: true, nodeIntegration: false, spellcheck: false },
     });
-    window.loadURL(url);
+    window.loadURL(`${url}/studio`);
     // Compared by origin, not by prefix: `http://127.0.0.1:30141@evil.com` starts
     // with the same characters and is a different site.
     window.webContents.setWindowOpenHandler(({ url: target }) => {
