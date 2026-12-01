@@ -120,35 +120,42 @@ export function seedRuntimeAgentDir(agentDir: string, platform: NodeJS.Platform 
  * environment when it is called, and every path in the app goes through it.
  */
 export function ensureRuntimeAgentDir(env: NodeJS.ProcessEnv = process.env): string {
-  // `runtimeAgentDir` never throws: a bad `file://` value comes back as written. That
-  // value would then make pi's own `getAgentDir()` throw on every call, so a
-  // directory that cannot actually be created is never exported — the app falls back
-  // to its own folder, and says so.
-  let agentDir = runtimeAgentDir(env);
   const ownsDirectory = ownsAgentDir(env);
-  const prepare = (dir: string) => {
-    mkdirSync(dir, { recursive: true });
-    return ownsDirectory ? seed(dir) : [];
-  };
   let seeded: string[] = [];
-  try {
-    seeded = prepare(agentDir);
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
-    const fallback = defaultRuntimeAgentDir(env);
-    if (fallback !== agentDir) {
+
+  /** Create the directory (and seed it when we own it); false when that fails. */
+  const prepare = (dir: string): boolean => {
+    try {
+      mkdirSync(dir, { recursive: true });
+    } catch {
+      return false;
+    }
+    if (ownsDirectory) {
       try {
-        agentDir = fallback;
-        seeded = ownsDirectory ? prepare(agentDir) : [];
-        console.error(`[lucas] cannot use the configured agent dir, using ${agentDir}: ${reason}`);
-      } catch {
-        // Nothing writable anywhere: leave the environment alone so pi keeps its
-        // own default instead of being pointed at a path that cannot work.
-        console.error(`[lucas] no writable agent dir, leaving pi's default in place: ${reason}`);
-        return env.PI_CODING_AGENT_DIR ?? "";
+        seeded = seed(dir);
+      } catch (error) {
+        console.error(`[lucas] cannot seed ${dir}: ${error instanceof Error ? error.message : String(error)}`);
       }
+    }
+    return true;
+  };
+
+  const configured = runtimeAgentDir(env);
+  // `normalizeAgentDir` returns a `file://` value unchanged when it cannot convert
+  // it (`file:///tmp/x` on Windows). pi's own normalizePath has no such guard and
+  // throws on every call, so that path never leaves this function either.
+  const convertible = !/^[a-z][a-z0-9+.-]*:\/\//i.test(configured);
+  let agentDir = configured;
+  const reason = convertible ? "" : `cannot convert ${configured} on this platform`;
+
+  if (!convertible || !prepare(agentDir)) {
+    const fallback = defaultRuntimeAgentDir(env);
+    if (fallback !== agentDir && prepare(fallback)) {
+      console.error(`[lucas] using ${fallback} instead of ${configured}: ${reason || "not writable"}`);
+      agentDir = fallback;
     } else {
-      console.error(`[lucas] cannot prepare agent dir ${agentDir}: ${reason}`);
+      // Nothing usable anywhere: do not export a path pi cannot read either.
+      console.error(`[lucas] no usable agent dir (${reason || configured}); leaving pi's setting alone`);
       return env.PI_CODING_AGENT_DIR ?? "";
     }
   }
