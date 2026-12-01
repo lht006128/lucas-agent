@@ -49,9 +49,10 @@ npm run dev
 
 只要原版行为、不要 LUCAS 的规则和 profile，就跳过 `setup:lucas`。
 
-想反过来手动把 LUCAS 的四样配置装进 `~/.pi/agent`（老方式，带备份与合并保护）：
+想反过来手动把 LUCAS 的四样配置装进 `~/.pi/agent`（老方式，带备份与合并保护）——这一条要先把上面两个变量清掉，否则装的是变量指向的目录：
 
-```bash
+```powershell
+Remove-Item Env:PI_CODING_AGENT_DIR, Env:LUCAS_AGENT_DIR -ErrorAction SilentlyContinue
 npm run setup:lucas      # 预览：npm run setup:lucas -- --dry-run
 ```
 
@@ -62,7 +63,7 @@ npm run setup:lucas      # 预览：npm run setup:lucas -- --dry-run
 | `APPEND_SYSTEM.md` | 全局追加规则（五阶段流程、中文回复、举一反三） | 规则不生效，行为退回原版 |
 | `agents/review.md` | 自动复查用的 `review` profile（改文件后单个文件复查） | **自动复查静默不触发**，没有任何报错 |
 | `agents/audit.md` | 结束审计用的 `audit` profile（一轮结束后全量复查，不限轮次） | 结束审计静默不触发 |
-| `settings.json` | 合并 `defaultTools`（含 `powershell`） | 用回 pi 默认工具集 |
+| `settings.json` | 合并 `defaultTools`（`+grep`/`+find`/`+ls`；Windows 额外 `+powershell`、`-bash`） | 用回 pi 默认工具集 |
 
 脚本只增不删：内容已一样就跳过，被覆盖的旧文件先备份成 `<文件名>.bak-<时间戳>`，`settings.json` 里已经显式禁用的工具（`-edit` 这种）不会被重新打开。
 

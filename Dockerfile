@@ -33,7 +33,12 @@ COPY --from=build --chown=node:node /app/bin ./bin
 COPY --from=build --chown=node:node /app/.next ./.next
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/public ./public
+COPY --from=build --chown=node:node /app/lucas-setup ./lucas-setup
 COPY --from=build --chown=node:node /app/next.config.ts /app/package.json ./
+# This build seeds its configs into its own runtime/agent on first start, and
+# WORKDIR=/app is root-owned: without this the node user cannot create the
+# directory and every settings/session write fails at boot.
+RUN mkdir -p /app/runtime && chown node:node /app/runtime
 USER node
 
 EXPOSE 30141
