@@ -88,7 +88,7 @@ const SEEDED_FILES = ["APPEND_SYSTEM.md", join("agents", "review.md"), join("age
 export function seedSettings(platform: NodeJS.Platform = process.platform): { defaultTools: string[] } {
   const tools = platform === "win32"
     ? ["-bash", "+powershell", "+grep", "+find", "+ls"]
-    : ["+powershell", "+grep", "+find", "+ls"];
+    : ["+grep", "+find", "+ls"];
   return { defaultTools: tools };
 }
 
