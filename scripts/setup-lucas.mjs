@@ -8,6 +8,7 @@
  *   agents/audit.md    一轮结束后的全量复查 profile
  *   settings.json      合并 defaultTools（只补齐，不改写）
  *
+ * 安装到：PI_CODING_AGENT_DIR / LUCAS_AGENT_DIR（没设就是 ~/.pi/agent）。
  * 桌面客户端（lucas-agent）不需要跑这个脚本：它启动时自动播种到 app 自己的
  * runtime/agent。这里只用于想把同一套配置装进已有 agent 目录的场景。
  *
@@ -34,9 +35,14 @@ const SRC = join(REPO, "lucas-setup");
 
 const dryRun = process.argv.slice(2).includes("--dry-run");
 
-// Same resolver the app uses, imported rather than copied: a second copy would
-// drift, and drifting means these files land somewhere the app never reads.
-const agentDir = runtimeAgentDir();
+// Same rule the app uses for the two override variables, imported rather than
+// copied: a second copy would drift, and drifting means these files land
+// somewhere the app never reads. The *default* differs on purpose — the app seeds
+// its own runtime/agent itself, while this script exists for a pi agent directory,
+// which is ~/.pi/agent unless one of the variables says otherwise.
+const agentDir = process.env.PI_CODING_AGENT_DIR?.trim() || process.env.LUCAS_AGENT_DIR?.trim()
+  ? runtimeAgentDir()
+  : join(homedir(), ".pi", "agent");
 
 const done = [];
 const skipped = [];
