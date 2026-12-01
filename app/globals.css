@@ -3040,11 +3040,6 @@ span.token.table {
 /* ── Studio workspace ──────────────────────────────────────────────────────
    Client, not page: hairline separation instead of boxes, a tighter vertical
    rhythm, and mono for metadata. Scoped to the default theme. */
-[data-theme="lucas"] .sidebar-container {
-  background: var(--bg-panel);
-  border-right: 1px solid var(--border);
-}
-
 [data-theme="lucas"] .chat-content {
   background: var(--bg);
 }

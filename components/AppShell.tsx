@@ -2486,10 +2486,17 @@ export function AppShell() {
       display: "flex",
       width: "100%",
       height: "var(--app-viewport-height, 100dvh)",
-      paddingLeft: "env(safe-area-inset-left)",
-      paddingRight: "env(safe-area-inset-right)",
+      // A client paints one surface and lets its panels float on it: the window
+      // edge is the frame, not a page boundary.
+      paddingLeft: "calc(env(safe-area-inset-left) + 8px)",
+      paddingRight: "calc(env(safe-area-inset-right) + 8px)",
+      // Top/bottom insets belong to the panels' own bars, which already add them;
+      // counting them here too would push the toolbar down twice on a notched phone.
+      paddingTop: 8,
+      paddingBottom: 8,
+      gap: 8,
       overflow: "hidden",
-      background: "var(--bg)",
+      background: "var(--bg-panel)",
     }}>
       {/* Mobile overlay backdrop */}
       <div
@@ -2514,8 +2521,12 @@ export function AppShell() {
         className={`sidebar-container${sidebarOpen ? " sidebar-open" : " sidebar-closed"}${mobileSidebarReady ? "" : " sidebar-mobile-pending"}${sidebarResizer.isResizing ? " sidebar-resizing" : ""}`}
         style={{
           "--sidebar-width": `${sidebarResizer.width}px`,
-          background: "var(--bg-panel)",
-          borderRight: "1px solid var(--border)",
+          background: "var(--bg)",
+          // A hairline drawn inside the box: no border means no size change, so a
+          // collapsed sidebar leaves no 1px line behind and nothing clips.
+          boxShadow: "inset 0 0 0 1px var(--border)",
+          borderRadius: 12,
+          overflow: "hidden",
           display: "flex",
           flexDirection: "column",
           flexShrink: 0,
@@ -2537,11 +2548,23 @@ export function AppShell() {
         />
       )}
 
-      {/* Center: chat */}
-      <div inert={rightPanelFullWidth} style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden", minWidth: 0 }}>
+      {/* Center: chat, as its own panel on the window surface */}
+      <div
+        inert={rightPanelFullWidth}
+        style={{
+          flex: 1,
+          display: "flex",
+          flexDirection: "column",
+          overflow: "hidden",
+          minWidth: 0,
+          background: "var(--bg)",
+          boxShadow: "inset 0 0 0 1px var(--border)",
+          borderRadius: 12,
+        }}
+      >
         {/* Top bar with sidebar toggle */}
-        <div ref={topBarRef} style={{ flexShrink: 0, background: "var(--bg-panel)" }}>
-        <div style={{ display: "flex", alignItems: "center", position: "relative", borderBottom: "1px solid var(--border)", height: "calc(var(--top-bar-height) + env(safe-area-inset-top))", paddingTop: "env(safe-area-inset-top)" }}>
+        <div ref={topBarRef} style={{ flexShrink: 0, background: "transparent" }}>
+        <div style={{ display: "flex", alignItems: "center", position: "relative", borderBottom: "none", height: "calc(var(--top-bar-height) + env(safe-area-inset-top))", paddingTop: "env(safe-area-inset-top)" }}>
           <button
             onClick={handleSidebarToggle}
              title={sidebarOpen ? translate("sidebar.hide") : translate("sidebar.show")}
