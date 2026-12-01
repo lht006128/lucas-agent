@@ -210,9 +210,13 @@ async function mergeSettings(target) {
       const list = entries ?? [];
       const active = new Set(list.map((entry) => entry.replace(/^[+-]/, "")));
       const disabled = new Set(list.filter((entry) => entry.startsWith("-")).map((entry) => entry.slice(1)));
+      // The template carries `+powershell` because it is written on Windows; pi only has
+      // a usable powershell tool there, so elsewhere it would enable something that
+      // cannot run. One filter, before the two lists below read it.
+      const wanted = process.platform === "win32" ? required : required.filter((tool) => tool !== "powershell");
 
-      const missing = required.filter((tool) => !active.has(tool) && !disabled.has(tool));
-      const keptOff = required.filter((tool) => disabled.has(tool));
+      const missing = wanted.filter((tool) => !active.has(tool) && !disabled.has(tool));
+      const keptOff = wanted.filter((tool) => disabled.has(tool));
       if (keptOff.length > 0) {
         skipped.push(`settings.json：${keptOff.join(", ")} 已被显式禁用（-name），保持原样`);
       }
