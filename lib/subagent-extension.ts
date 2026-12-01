@@ -488,9 +488,10 @@ export function createSubagentExtension(
       const editedFiles = new Map<string, string[]>();
       /** Every in-cwd file this turn changed, for the per-edit review. */
       const changedThisTurn: string[] = [];
-      /** The same across the whole run: `agent_end` fires once, after all of its turns. */
       /** Every in-cwd file this run changed: `agent_settled` fires once, after all turns. */
       const changedThisRun: string[] = [];
+      /** Ceiling on that list, so a start that keeps failing cannot grow it forever. */
+      const AUDIT_MAX_FILES = 40;
       /** The last thing the user asked, captured at `agent_end` for the audit prompt. */
       let runAsked = "";
       /** Set when the run's last assistant message says it was aborted or failed. */
@@ -551,7 +552,7 @@ export function createSubagentExtension(
         if (inCwd.length === 0) return;
         for (const file of inCwd) {
           if (!changedThisTurn.includes(file)) changedThisTurn.push(file);
-          if (!changedThisRun.includes(file)) changedThisRun.push(file);
+          if (!changedThisRun.includes(file) && changedThisRun.length < AUDIT_MAX_FILES) changedThisRun.push(file);
         }
         if (reviewedThisTurn || dispatchedThisTurn || !isEnabled()) return;
         const review = getProfiles().find((profile) => profile.name === AUTO_REVIEW_PROFILE && profile.enabled);
@@ -630,18 +631,21 @@ export function createSubagentExtension(
       // follow-ups all continue after `agent_end`, so auditing there judges half a run.
       on?.("agent_settled", (event, ctx) => {
         const bad = runEndedBadly;
+        const askedBefore = runAsked;
         const files = [...changedThisRun];
-        // Clear before the guards: stale files must never leak into the next run.
+        // Clear before the guards: stale files and a stale request must never leak into
+        // the next run's audit.
         changedThisRun.length = 0;
+        runAsked = "";
         runEndedBadly = false;
-        if (!isEnabled() || event.aborted || bad) return;
+        if (!isEnabled() || event?.aborted || bad) return;
         if (files.length === 0) return;
         const audit = getProfiles().find((profile) => profile.name === AUTO_AUDIT_PROFILE && profile.enabled);
         // No profile installed: stay quiet. The install script is what puts it there.
         if (!audit) return;
         // The child has no context of its own, so the request that started the run has to
         // travel with it: without it the audit can only guess what "done" means.
-        const asked = runAsked.slice(0, 2000);
+        const asked = askedBefore.slice(0, 2000);
         void runtime.start({
           parentContext: ctx,
           // No tool call to link back to: the run ended, that is the trigger.
@@ -660,10 +664,10 @@ export function createSubagentExtension(
               ));
           })
           .catch((error) => {
-            // The files are put back so a later turn can still be audited; the run ended
-            // either way, and losing them silently is worse than a duplicate audit.
+            // Put the files back so a later turn can still be audited, but never leave a
+            // stale request behind: the next audit must describe its own run.
             for (const file of files) {
-              if (!changedThisRun.includes(file)) changedThisRun.push(file);
+              if (!changedThisRun.includes(file) && changedThisRun.length < AUDIT_MAX_FILES) changedThisRun.push(file);
             }
             console.error(
               "[pi-web] automatic audit failed to start:",
