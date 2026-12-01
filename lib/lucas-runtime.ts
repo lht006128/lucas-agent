@@ -120,17 +120,23 @@ export function seedRuntimeAgentDir(agentDir: string, platform: NodeJS.Platform 
  * environment when it is called, and every path in the app goes through it.
  */
 export function ensureRuntimeAgentDir(env: NodeJS.ProcessEnv = process.env): string {
+  const appDir = defaultRuntimeAgentDir(env);
   const ownsDirectory = ownsAgentDir(env);
   let seeded: string[] = [];
 
-  /** Create the directory (and seed it when we own it); false when that fails. */
+  // Seed the app's own directory whether or not a caller configured something: a
+  // configured path that turns out unusable falls back here, and that fallback is
+  // still this build's directory, so it needs the profiles and rules too.
+  const shouldSeed = (dir: string) => ownsDirectory || dir === appDir;
+
+  /** Create the directory (and seed it when it is ours); false when that fails. */
   const prepare = (dir: string): boolean => {
     try {
       mkdirSync(dir, { recursive: true });
     } catch {
       return false;
     }
-    if (ownsDirectory) {
+    if (shouldSeed(dir)) {
       try {
         seeded = seed(dir);
       } catch (error) {
@@ -149,14 +155,15 @@ export function ensureRuntimeAgentDir(env: NodeJS.ProcessEnv = process.env): str
   const reason = convertible ? "" : `cannot convert ${configured} on this platform`;
 
   if (!convertible || !prepare(agentDir)) {
-    const fallback = defaultRuntimeAgentDir(env);
-    if (fallback !== agentDir && prepare(fallback)) {
-      console.error(`[lucas] using ${fallback} instead of ${configured}: ${reason || "not writable"}`);
-      agentDir = fallback;
+    if (appDir !== agentDir && prepare(appDir)) {
+      console.error(`[lucas] using ${appDir} instead of ${configured}: ${reason || "not writable"}`);
+      agentDir = appDir;
     } else {
-      // Nothing usable anywhere: do not export a path pi cannot read either.
-      console.error(`[lucas] no usable agent dir (${reason || configured}); leaving pi's setting alone`);
-      return env.PI_CODING_AGENT_DIR ?? "";
+      // Nothing usable anywhere. Do not hand pi a path it cannot read: drop the
+      // variable so pi resolves its own default.
+      console.error(`[lucas] no usable agent dir (${reason || configured}); letting pi choose its own`);
+      delete process.env.PI_CODING_AGENT_DIR;
+      return "";
     }
   }
   process.env.PI_CODING_AGENT_DIR = agentDir;
