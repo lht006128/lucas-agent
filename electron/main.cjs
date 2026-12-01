@@ -134,7 +134,7 @@ async function main() {
       height: 920,
       minWidth: 900,
       minHeight: 600,
-      backgroundColor: "#f9f8fc",
+      backgroundColor: "#fcfcfd",
       title: "LUCAS",
       autoHideMenuBar: true,
       webPreferences: { contextIsolation: true, nodeIntegration: false, spellcheck: false },
