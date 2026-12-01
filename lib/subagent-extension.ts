@@ -664,10 +664,13 @@ export function createSubagentExtension(
               ));
           })
           .catch((error) => {
-            // Put the files back so a later turn can still be audited, but never leave a
-            // stale request behind: the next audit must describe its own run.
-            for (const file of files) {
-              if (!changedThisRun.includes(file) && changedThisRun.length < AUDIT_MAX_FILES) changedThisRun.push(file);
+            // A failed start restores nothing if this run already recorded files of its
+            // own: those describe the run the operator is actually waiting for, and the
+            // cap would otherwise be consumed by a list nobody asked about anymore.
+            if (changedThisRun.length === 0) {
+              for (const file of files) {
+                if (!changedThisRun.includes(file) && changedThisRun.length < AUDIT_MAX_FILES) changedThisRun.push(file);
+              }
             }
             console.error(
               "[pi-web] automatic audit failed to start:",
