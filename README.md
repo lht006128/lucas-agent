@@ -55,7 +55,7 @@ npm run dev
 npm run setup:lucas      # 预览：npm run setup:lucas -- --dry-run
 ```
 
-`setup:lucas` 把四样配置装进 agent 目录，解析顺序与应用完全一致：`PI_CODING_AGENT_DIR` > `LUCAS_AGENT_DIR` > `~/.pi/agent`（Windows 为 `%USERPROFILE%\.pi\agent`），`~`、`file://`、`/c/...` 都会展开：
+`setup:lucas` 把四样配置装进 agent 目录。两个覆盖变量的解析（`PI_CODING_AGENT_DIR` > `LUCAS_AGENT_DIR`）和应用完全一样，`~`、`file://`、`/c/...` 都会展开；但**默认值不同**：脚本装 `~/.pi/agent`（Windows 为 `%USERPROFILE%\.pi\agent`），因为它服务的是 pi 目录，而应用默认用自己的 `runtime/agent`：
 
 | 文件 | 作用 | 缺了会怎样 |
 | --- | --- | --- |
