@@ -30,12 +30,13 @@ const APP_ROOT = process.env.LUCAS_APP_ROOT?.trim()
 /** A second candidate for APP_ROOT, for a launcher that runs from elsewhere. */
 const MODULE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 /** Template directory, found next to the app root or, failing that, next to this file. */
-function seedDir(): string {
-  for (const root of [APP_ROOT, MODULE_ROOT]) {
-    const candidate = join(root, "lucas-setup");
-    if (existsSync(candidate)) return candidate;
+function seedDir(env: NodeJS.ProcessEnv = process.env): string {
+  const root = env.LUCAS_APP_ROOT?.trim() ? resolve(env.LUCAS_APP_ROOT.trim()) : APP_ROOT;
+  for (const candidate of [root, MODULE_ROOT]) {
+    const dir = join(candidate, "lucas-setup");
+    if (existsSync(dir)) return dir;
   }
-  return join(APP_ROOT, "lucas-setup");
+  return join(root, "lucas-setup");
 }
 
 /** `~/x`, `file:///x` and (on Windows) Git-Bash `/c/x` mean what they mean to pi. */
@@ -57,9 +58,9 @@ export function seedSettings(platform: NodeJS.Platform = process.platform): { de
   return { defaultTools: tools };
 }
 
-function seed(agentDir: string, platform: NodeJS.Platform = process.platform): string[] {
+function seed(agentDir: string, platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env): string[] {
   const written: string[] = [];
-  const seedDirPath = seedDir();
+  const seedDirPath = seedDir(env);
   for (const relative of SEEDED_FILES) {
     const source = join(seedDirPath, relative);
     const target = join(agentDir, relative);
@@ -113,8 +114,9 @@ export function seedRuntimeAgentDir(agentDir: string, platform: NodeJS.Platform 
 
 /**
  * Point pi at this app's own agent directory, creating and seeding it on first
- * run. An explicitly configured directory is left alone and not seeded: it
- * belongs to whoever configured it.
+ * run. A configured directory is used as given and is not seeded, except when it is
+ * this build's own directory — that one always gets the defaults, whichever way it
+ * was reached.
  *
  * Must run before anything imports the pi SDK: `getAgentDir()` reads the
  * environment when it is called, and every path in the app goes through it.
@@ -138,7 +140,7 @@ export function ensureRuntimeAgentDir(env: NodeJS.ProcessEnv = process.env): str
     }
     if (shouldSeed(dir)) {
       try {
-        seeded = seed(dir);
+        seeded = seed(dir, process.platform, env);
       } catch (error) {
         console.error(`[lucas] cannot seed ${dir}: ${error instanceof Error ? error.message : String(error)}`);
       }
@@ -162,7 +164,8 @@ export function ensureRuntimeAgentDir(env: NodeJS.ProcessEnv = process.env): str
       // Nothing usable anywhere. Do not hand pi a path it cannot read: drop the
       // variable so pi resolves its own default.
       console.error(`[lucas] no usable agent dir (${reason || configured}); letting pi choose its own`);
-      delete process.env.PI_CODING_AGENT_DIR;
+      delete env.PI_CODING_AGENT_DIR;
+      if (env !== process.env) delete process.env.PI_CODING_AGENT_DIR;
       return "";
     }
   }
