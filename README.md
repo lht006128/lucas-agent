@@ -55,7 +55,7 @@ npm run dev
 npm run setup:lucas      # 预览：npm run setup:lucas -- --dry-run
 ```
 
-`setup:lucas` 把四样配置装进**当前 `PI_CODING_AGENT_DIR` 指向的目录**（没设时是 `~/.pi/agent`，Windows 为 `%USERPROFILE%\.pi\agent`）：
+`setup:lucas` 把四样配置装进 agent 目录，解析顺序与应用完全一致：`PI_CODING_AGENT_DIR` > `LUCAS_AGENT_DIR` > `~/.pi/agent`（Windows 为 `%USERPROFILE%\.pi\agent`），`~`、`file://`、`/c/...` 都会展开：
 
 | 文件 | 作用 | 缺了会怎样 |
 | --- | --- | --- |
@@ -181,7 +181,7 @@ npx @agegr/pi-web@latest
 
 ## Notes
 
-- **Agent data**: Pi Web reads pi data from `~/.pi/agent` by default, including session files under `sessions/<encoded-cwd>/<timestamp>_<uuid>.jsonl`. Set `PI_CODING_AGENT_DIR` to use another pi agent directory.
+- **Agent data**: this build keeps pi data in its own `runtime/agent` directory, seeded on first start (sessions live under `sessions/<encoded-cwd>/<timestamp>_<uuid>.jsonl`). Two overrides, in this order: `PI_CODING_AGENT_DIR`, then `LUCAS_AGENT_DIR`. A directory set either way is used as-is and is never seeded.
 - **Filesystem access**: Pi Web must be able to read the agent data directory and the working directories recorded by its sessions. Run Pi Web in the same filesystem environment as pi when sharing existing sessions.
 - **Shared configuration**: the Models panel uses pi's model, settings, and credential storage, so changes are visible to both interfaces. An open session applies a saved edit of its model when you select the model again.
 - **File access boundary**: the file browser is limited to working directories selected in Pi Web and project or session roots it already knows about; it is not a general filesystem browser.
