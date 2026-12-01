@@ -56,3 +56,7 @@ e2e_*.mjs
 
 # electron-builder output (200 MB installer + unpacked app)
 /dist/
+
+# build logs written by hand from the repo root
+build_out.txt
+
