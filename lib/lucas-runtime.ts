@@ -29,7 +29,6 @@ const APP_ROOT = process.env.LUCAS_APP_ROOT?.trim()
 
 /** A second candidate for APP_ROOT, for a launcher that runs from elsewhere. */
 const MODULE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-
 /** Template directory, found next to the app root or, failing that, next to this file. */
 function seedDir(): string {
   for (const root of [APP_ROOT, MODULE_ROOT]) {
@@ -40,42 +39,8 @@ function seedDir(): string {
 }
 
 /** `~/x`, `file:///x` and (on Windows) Git-Bash `/c/x` mean what they mean to pi. */
-export function normalizeAgentDir(value: string, platform: NodeJS.Platform = process.platform): string {
-  const trimmed = value.trim();
-  if (trimmed === "") return trimmed;
-  if (trimmed.startsWith("file://")) {
-    try {
-      return fileURLToPath(trimmed);
-    } catch {
-      // A file URL that does not fit this platform (a POSIX one on Windows, say)
-      // is left as written rather than crashing the boot.
-      return trimmed;
-    }
-  }
-  if (trimmed === "~") return homedir();
-  if (trimmed.startsWith("~/") || trimmed.startsWith("~\\")) return join(homedir(), trimmed.slice(2));
-  // Only on Windows, and only for a drive-shaped path: `/x` is a legitimate
-  // directory name on Linux and must not become `X:/`. The three prefixes are the
-  // ones pi itself accepts (Git-Bash, WSL, Cygwin).
-  if (platform === "win32") {
-    const drive = /^(?:\/([a-zA-Z])|\/mnt\/([a-zA-Z])|\/cygdrive\/([a-zA-Z]))\/(.+)$/.exec(trimmed);
-    if (drive) return `${(drive[1] ?? drive[2] ?? drive[3]).toUpperCase()}:/${drive[4]}`;
-  }
-  return trimmed;
-}
-
-/** Where this build keeps its agent data, unless the environment says otherwise. */
-export function defaultRuntimeAgentDir(): string {
-  return join(APP_ROOT, "runtime", "agent");
-}
-
-export function runtimeAgentDir(env: NodeJS.ProcessEnv = process.env): string {
-  const explicit = env.PI_CODING_AGENT_DIR?.trim();
-  if (explicit) return normalizeAgentDir(explicit);
-  const lucas = env.LUCAS_AGENT_DIR?.trim();
-  if (lucas) return normalizeAgentDir(lucas);
-  return defaultRuntimeAgentDir();
-}
+export { defaultRuntimeAgentDir, normalizeAgentDir, ownsAgentDir, runtimeAgentDir } from "./agent-dir.mjs";
+import { defaultRuntimeAgentDir, normalizeAgentDir, ownsAgentDir, runtimeAgentDir } from "./agent-dir.mjs";
 
 /** Files pi reads on start that this build ships defaults for. */
 const SEEDED_FILES = ["APPEND_SYSTEM.md", join("agents", "review.md"), join("agents", "audit.md")];
@@ -153,7 +118,7 @@ export function ensureRuntimeAgentDir(env: NodeJS.ProcessEnv = process.env): str
     agentDir = defaultRuntimeAgentDir();
     console.error(`[lucas] unusable agent dir setting, falling back to ${agentDir}: ${error instanceof Error ? error.message : String(error)}`);
   }
-  const ownsDirectory = !env.PI_CODING_AGENT_DIR?.trim() && !env.LUCAS_AGENT_DIR?.trim();
+  const ownsDirectory = ownsAgentDir(env);
   let seeded: string[] = [];
   try {
     mkdirSync(agentDir, { recursive: true });

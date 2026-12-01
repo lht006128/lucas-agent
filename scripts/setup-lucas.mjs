@@ -26,6 +26,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFile
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { runtimeAgentDir } from "../lib/agent-dir.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "..");
@@ -33,31 +34,9 @@ const SRC = join(REPO, "lucas-setup");
 
 const dryRun = process.argv.slice(2).includes("--dry-run");
 
-/**
- * Same precedence and the same `~` / `file://` / MSYS expansion the app uses
- * (lib/lucas-runtime.ts). Kept in sync by hand: this script runs on plain Node,
- * which cannot import the TypeScript module.
- */
-function resolveAgentDir(env = process.env) {
-  const raw = env.PI_CODING_AGENT_DIR?.trim() || env.LUCAS_AGENT_DIR?.trim();
-  if (!raw) return join(homedir(), ".pi", "agent");
-  if (raw.startsWith("file://")) {
-    try {
-      return fileURLToPath(raw);
-    } catch {
-      return raw;
-    }
-  }
-  if (raw === "~") return homedir();
-  if (raw.startsWith("~/") || raw.startsWith("~\\")) return join(homedir(), raw.slice(2));
-  if (process.platform === "win32") {
-    const drive = /^(?:\/([a-zA-Z])|\/mnt\/([a-zA-Z])|\/cygdrive\/([a-zA-Z]))\/(.+)$/.exec(raw);
-    if (drive) return `${(drive[1] ?? drive[2] ?? drive[3]).toUpperCase()}:/${drive[4]}`;
-  }
-  return raw;
-}
-
-const agentDir = resolveAgentDir();
+// Same resolver the app uses, imported rather than copied: a second copy would
+// drift, and drifting means these files land somewhere the app never reads.
+const agentDir = runtimeAgentDir();
 
 const done = [];
 const skipped = [];
@@ -272,7 +251,7 @@ async function mergeSettings(target) {
     return;
   }
   if (planned) {
-    const where = backupName ? `（旧文件已备份为 ${backupName}）` : "";
+    const where = backupName ? (dryRun ? `（将备份旧文件为 ${backupName}）` : `（旧文件已备份为 ${backupName}）`) : "";
     done.push(`settings.json：defaultTools 补上 ${planned.join(", ")}${where}`);
   }
 }
