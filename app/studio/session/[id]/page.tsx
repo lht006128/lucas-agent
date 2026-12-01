@@ -78,6 +78,15 @@ export default function StudioSessionPage() {
     void load();
   }, [load]);
 
+  // This route renders for every session; without this a switch keeps the old
+  // transcript on screen while the new one loads.
+  useEffect(() => {
+    setMessages(null);
+    setName("");
+    setError("");
+    setPrompt("");
+  }, [id]);
+
   // A prompt is accepted long before the turn ends, so the view follows the run's own
   // state rather than the POST's reply.
   useEffect(() => {
