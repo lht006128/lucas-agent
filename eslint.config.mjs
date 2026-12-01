@@ -7,6 +7,12 @@ const eslintConfig = [
   ...coreWebVitals,
   ...typescript,
   {
+    // The Electron main process is CommonJS by design: it is loaded by Electron's
+    // own runtime before any bundler exists, so `require` is the correct form there.
+    files: ["electron/**/*.cjs"],
+    rules: { "@typescript-eslint/no-require-imports": "off" },
+  },
+  {
     rules: {
       "react-hooks/immutability": "off",
       "react-hooks/preserve-manual-memoization": "off",

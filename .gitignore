@@ -49,3 +49,6 @@ e2e_*.mjs
 # LUCAS: the app's own runtime directory (settings, auth, sessions). It belongs to
 # whoever runs the build, so it is never committed.
 /runtime/
+
+# Test artifact written by the suite when it runs from the repo root.
+/test-out.txt

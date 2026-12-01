@@ -4,7 +4,28 @@
 
 Local browser UI for the [pi coding agent](https://github.com/earendil-works/pi). Pi Web uses the same local configuration and session files as pi, so you can browse and resume conversations, run agent turns, configure models and resources, and inspect project files from a browser.
 
-## LUCAS 定制版
+## LUCAS 客户端
+
+这个 fork 是一个**自带 pi 的独立客户端**：pi 的 settings、`review`/`audit` profile 和会话都在 app 自己的目录里，不需要往 `~/.pi/agent` 装任何东西，删掉文件夹就是卸载。
+
+```bash
+npm install                 # 含 Electron
+npm run build               # 或 npm run desktop:build（构建后直接开窗口）
+npm run desktop             # 桌面窗口
+npm run desktop:dev         # 开发模式，不构建
+```
+
+**agent 目录**：默认 `<app>/runtime/agent`，首启动自动播种（`APPEND_SYSTEM.md`、`agents/review.md`、`agents/audit.md`、`settings.json`），播种过一次就永不覆盖。覆盖方式：
+
+```
+PI_CODING_AGENT_DIR > LUCAS_AGENT_DIR > <app>/runtime/agent
+```
+
+显式配置的目录只读不播种，所以 Docker 挂载、CI 测试夹具、已有 `~/.pi/agent` 的用户都不受影响。
+
+> 构建注意：本机用 `--webpack` 构建可能在 webpack 阶段因内存不足（OOM）或 `EPERM: readlink` 失败；`next build`（Turbopack）可通过。CI 仍用 `npm run build`。
+
+## 定制内容
 
 这个 fork 在原版 Pi Web 上做了五件事：LUCAS 品牌与插画主题、由 Pi Web 接管 `todo` 工具（面板可点、输入框上方常驻）、改文件后自动派 `review` 子代理、一轮结束后自动派 `audit` 子代理全量复查、Agents 面板清理已完成子会话。
 
