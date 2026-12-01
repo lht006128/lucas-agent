@@ -42,6 +42,8 @@ export default function StudioSessionPage() {
   const params = useParams<{ id: string }>();
   const id = params?.id ?? "";
   const [messages, setMessages] = useState<Message[] | null>(null);
+  /** The session the state above belongs to, so a switch never paints stale content. */
+  const [forId, setForId] = useState("");
   const [name, setName] = useState("");
   const [prompt, setPrompt] = useState("");
   const [running, setRunning] = useState(false);
@@ -50,6 +52,9 @@ export default function StudioSessionPage() {
   const bottom = useRef<HTMLDivElement | null>(null);
   // Responses can land out of order (mount, poll, post-send); only the newest wins.
   const newest = useRef(0);
+  /** The id this render's async work is allowed to write state for. */
+  const liveId = useRef(id);
+  liveId.current = id;
 
   const load = useCallback(async () => {
     if (id === "") return;
@@ -61,16 +66,17 @@ export default function StudioSessionPage() {
         info?: { name?: string };
         context?: { messages?: Message[] };
       };
-      if (ticket !== newest.current) return;
+      if (ticket !== newest.current || liveId.current !== id) return;
       setMessages(Array.isArray(body.context?.messages) ? body.context.messages : []);
       setName(body.info?.name?.trim() ?? "");
+      setForId(id);
       setError("");
     } catch (cause) {
-      if (ticket === newest.current) {
-        setError(cause instanceof Error ? cause.message : String(cause));
-        // A failed read is not "still loading": settle the skeleton so the error shows.
-        setMessages((was) => was ?? []);
-      }
+      if (ticket !== newest.current || liveId.current !== id) return;
+      setError(cause instanceof Error ? cause.message : String(cause));
+      // A failed read is not "still loading": settle the skeleton so the error shows.
+      setMessages((was) => was ?? []);
+      setForId(id);
     }
   }, [id]);
 
@@ -78,14 +84,20 @@ export default function StudioSessionPage() {
     void load();
   }, [load]);
 
-  // This route renders for every session; without this a switch keeps the old
-  // transcript on screen while the new one loads.
+  // This route renders for every session, and the component instance is reused across
+  // a switch: everything that belongs to the old one is dropped here, and the render
+  // below ignores anything stamped with a different id.
   useEffect(() => {
+    newest.current += 1;
     setMessages(null);
+    setForId("");
     setName("");
     setError("");
     setPrompt("");
+    setRunning(false);
+    setSending(false);
   }, [id]);
+  const shown = forId === id ? messages : null;
 
   // A prompt is accepted long before the turn ends, so the view follows the run's own
   // state rather than the POST's reply.
@@ -116,24 +128,27 @@ export default function StudioSessionPage() {
 
   const send = async () => {
     const text = prompt.trim();
+    const to = id;
     if (text === "" || sending) return;
     setSending(true);
     setError("");
     try {
-      const res = await fetch(`/api/agent/${encodeURIComponent(id)}`, {
+      const res = await fetch(`/api/agent/${encodeURIComponent(to)}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ type: "prompt", message: text }),
       });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok || body.error) throw new Error(body.error ?? `HTTP ${res.status}`);
+      // The operator may have opened another session while this was in flight.
+      if (liveId.current !== to) return;
       setPrompt("");
       setRunning(true);
       await load();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      if (liveId.current === to) setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
-      setSending(false);
+      if (liveId.current === to) setSending(false);
     }
   };
 
@@ -161,12 +176,12 @@ export default function StudioSessionPage() {
 
       <main className="st-main st-main-thread">
         <div className="st-thread">
-          {messages === null && (
+          {shown === null && (
             <div className="st-skeleton">
               <span /><span /><span />
             </div>
           )}
-          {(messages ?? []).map((message, index) => {
+          {(shown ?? []).map((message, index) => {
             const text = textOf(message.content).trim();
             const tools = toolNames(message.content);
             if (text === "" && tools.length === 0) return null;
