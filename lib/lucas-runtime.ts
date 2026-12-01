@@ -82,11 +82,21 @@ function seed(agentDir: string, platform: NodeJS.Platform = process.platform): s
     // An existing file is merged only where it would otherwise break: see
     // scripts/setup-lucas.mjs for the same rule outside the app.
     try {
-      const current = JSON.parse(readFileSync(settings, "utf8").replace(/^\uFEFF/, "")) as { defaultTools?: unknown };
-      if (current.defaultTools === undefined) {
-        current.defaultTools = seedSettings(platform).defaultTools;
-        writeFileSync(settings, `${JSON.stringify(current, null, 2)}\n`);
-        written.push("settings.json (defaultTools)");
+      const parsed: unknown = JSON.parse(readFileSync(settings, "utf8").replace(/^\uFEFF/, ""));
+      // Only a plain object can carry `defaultTools`; an array or a primitive is
+      // someone else's file, and writing into it would drop the key silently.
+      if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+        const current = parsed as { defaultTools?: unknown };
+        if (current.defaultTools === undefined) {
+          current.defaultTools = seedSettings(platform).defaultTools;
+          writeFileSync(settings, `${JSON.stringify(current, null, 2)}\n`);
+          written.push("settings.json (defaultTools)");
+        }
+      } else {
+        // Not a JSON object, so there is nowhere to put `defaultTools` and the file
+        // is not ours to rewrite. Say it: otherwise the tool deltas never apply and
+        // nothing explains why.
+        console.warn("[lucas] settings.json is not a JSON object; defaultTools not applied");
       }
     } catch {
       /* not ours to repair: pi reports a broken settings.json itself */
@@ -110,19 +120,37 @@ export function seedRuntimeAgentDir(agentDir: string, platform: NodeJS.Platform 
  * environment when it is called, and every path in the app goes through it.
  */
 export function ensureRuntimeAgentDir(env: NodeJS.ProcessEnv = process.env): string {
-  // `runtimeAgentDir` never throws: a bad `file://` value is returned as written, and
-  // the `mkdir` below is what reports a location that cannot be used.
-  const agentDir = runtimeAgentDir(env);
+  // `runtimeAgentDir` never throws: a bad `file://` value comes back as written. That
+  // value would then make pi's own `getAgentDir()` throw on every call, so a
+  // directory that cannot actually be created is never exported — the app falls back
+  // to its own folder, and says so.
+  let agentDir = runtimeAgentDir(env);
   const ownsDirectory = ownsAgentDir(env);
+  const prepare = (dir: string) => {
+    mkdirSync(dir, { recursive: true });
+    return ownsDirectory ? seed(dir) : [];
+  };
   let seeded: string[] = [];
   try {
-    mkdirSync(agentDir, { recursive: true });
-    if (ownsDirectory) seeded = seed(agentDir);
+    seeded = prepare(agentDir);
   } catch (error) {
-    // A read-only or permission-denied location must not abort server boot: pi
-    // then reads whatever the directory already holds, and the log says why the
-    // defaults are not there.
-    console.error(`[lucas] cannot prepare agent dir ${agentDir}: ${error instanceof Error ? error.message : String(error)}`);
+    const reason = error instanceof Error ? error.message : String(error);
+    const fallback = defaultRuntimeAgentDir(env);
+    if (fallback !== agentDir) {
+      try {
+        agentDir = fallback;
+        seeded = ownsDirectory ? prepare(agentDir) : [];
+        console.error(`[lucas] cannot use the configured agent dir, using ${agentDir}: ${reason}`);
+      } catch {
+        // Nothing writable anywhere: leave the environment alone so pi keeps its
+        // own default instead of being pointed at a path that cannot work.
+        console.error(`[lucas] no writable agent dir, leaving pi's default in place: ${reason}`);
+        return env.PI_CODING_AGENT_DIR ?? "";
+      }
+    } else {
+      console.error(`[lucas] cannot prepare agent dir ${agentDir}: ${reason}`);
+      return env.PI_CODING_AGENT_DIR ?? "";
+    }
   }
   process.env.PI_CODING_AGENT_DIR = agentDir;
 
