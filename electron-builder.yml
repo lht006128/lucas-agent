@@ -10,7 +10,6 @@ copyright: LUCAS Agent
 
 directories:
   output: dist
-  buildResources: build
 
 # Everything the server needs at runtime. Sources and tests are excluded so the
 # installer does not carry the repository.
@@ -28,6 +27,8 @@ files:
   - "!**/*.map"
   - "!**/*.test.mjs"
   - node_modules/**
+
+afterPack: scripts/afterPack.cjs
 
 asar: false
 npmRebuild: false
