@@ -34,6 +34,7 @@
     "public",
     "next.config.ts",
     "lucas-setup",
+    "scripts",
     "lib/agent-dir.mjs",
     "electron",
     "package.json"

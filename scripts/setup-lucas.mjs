@@ -27,7 +27,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFile
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { runtimeAgentDir } from "../lib/agent-dir.mjs";
+import { ownsAgentDir, runtimeAgentDir } from "../lib/agent-dir.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "..");
@@ -40,9 +40,8 @@ const dryRun = process.argv.slice(2).includes("--dry-run");
 // somewhere the app never reads. The *default* differs on purpose — the app seeds
 // its own runtime/agent itself, while this script exists for a pi agent directory,
 // which is ~/.pi/agent unless one of the variables says otherwise.
-const agentDir = process.env.PI_CODING_AGENT_DIR?.trim() || process.env.LUCAS_AGENT_DIR?.trim()
-  ? runtimeAgentDir()
-  : join(homedir(), ".pi", "agent");
+const configured = !ownsAgentDir();
+const agentDir = configured ? runtimeAgentDir() : join(homedir(), ".pi", "agent");
 
 const done = [];
 const skipped = [];
@@ -283,6 +282,13 @@ if (failed.length > 0) {
 } else if (dryRun) {
   console.log("\n以上是 --dry-run 预览，去掉参数重跑一次即真正写入。");
 } else {
-  console.log("\n下一步：重启 pi-web（或 reload 一次），让新 profile 被读到。");
-  console.log("验证自动复查：让 agent 改一个 cwd 内的文件，Agents 面板应出现一个 review 子会话。");
+  if (configured) {
+    console.log("\n下一步：重启 pi-web 或桌面客户端（或 reload 一次），让新 profile 被读到。");
+    console.log("验证自动复查：让 agent 改一个文件，Agents 面板应出现一个 review 子会话。");
+  } else {
+    // The app points PI_CODING_AGENT_DIR at its own runtime/agent and never reads
+    // this directory, so promising a restart would be a lie.
+    console.log(`\n已装到 ${agentDir}，但桌面客户端默认读自己的 runtime/agent。`);
+    console.log("要让客户端用这份配置：启动前设 PI_CODING_AGENT_DIR 指向同一个目录。");
+  }
 }
