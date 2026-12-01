@@ -4,6 +4,7 @@
 
 const { app, BrowserWindow, shell, Menu } = require("electron");
 const { spawn } = require("node:child_process");
+const { existsSync } = require("node:fs");
 const http = require("node:http");
 const net = require("node:net");
 const path = require("node:path");
@@ -67,7 +68,10 @@ function waitForServer(url, timeoutMs) {
 function startServer(port) {
   // Electron's own binary behaves as Node when this is set, so the packaged app
   // needs no separate Node install.
-  const env = { ...process.env, ELECTRON_RUN_AS_NODE: "1", PORT: String(port), NODE_ENV: IS_DEV ? "development" : "production" };
+  const env = { ...process.env, ELECTRON_RUN_AS_NODE: "1", PORT: String(port), NODE_ENV: IS_DEV ? "development" : "production", LUCAS_APP_ROOT: ROOT };
+  if (!IS_DEV && !existsSync(path.join(ROOT, ".next", "BUILD_ID"))) {
+    return { failure: "no production build in " + ROOT + "; run `npm run build` first (or `npm run desktop:dev`)" };
+  }
   const nextBin = path.join(ROOT, "node_modules", "next", "dist", "bin", "next");
   const args = [nextBin, IS_DEV ? "dev" : "start", "-H", "127.0.0.1", "-p", String(port)];
   const child = spawn(process.execPath, args, { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
@@ -84,20 +88,27 @@ function startServer(port) {
 
 let server = null;
 let window = null;
+let quitting = false;
 
 function fail(message) {
   console.error(`[lucas] ${message}`);
-  if (server && !server.killed) server.kill();
+  if (server && typeof server.kill === "function" && !server.killed) server.kill();
   app.quit();
 }
 
 async function main() {
   const port = await freePort(FIRST_PORT);
   const url = `http://127.0.0.1:${port}`;
-  server = startServer(port);
+  const started = startServer(port);
+  if (started.failure) {
+    fail(started.failure);
+    return;
+  }
+  server = started;
   // The server dying later leaves the window on a dead page; say so instead.
   server.on("exit", (code) => {
-    if (app.isQuitting) return;
+    // Quitting kills the child on purpose; that is not a crash.
+    if (quitting) return;
     console.error(`[lucas] the app server exited with ${code}`);
   });
 
@@ -160,6 +171,7 @@ else app.whenReady().then(main).catch((error) => fail(error instanceof Error ? e
 app.on("window-all-closed", () => app.quit());
 
 app.on("before-quit", () => {
+  quitting = true;
   if (!server || server.killed) return;
   server.kill();
   server = null;
