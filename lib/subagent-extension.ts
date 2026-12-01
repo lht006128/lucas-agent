@@ -624,7 +624,9 @@ export function createSubagentExtension(
         if (asked) runAsked = asked;
         // A run that failed or was aborted leaves half a change; its report would land
         // in a conversation that already has the failure.
-        if (endedBadly(event.messages)) runEndedBadly = true;
+        // A retry can follow a failed `agent_end`, so this records the latest outcome
+        // rather than latching on the first failure.
+        runEndedBadly = endedBadly(event.messages);
       });
 
       // `agent_settled` is the real boundary: retries, compaction recovery and queued
