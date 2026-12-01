@@ -293,6 +293,6 @@ if (failed.length > 0) {
 // its own runtime/agent and never reads this one, so silence here would let the
 // operator believe it is in effect.
 if (!configured && failed.length === 0) {
-  console.log(`\n注意：已装到 ${agentDir}，而桌面客户端默认读自己的 runtime/agent。`);
+  console.log(`\n注意：${dryRun ? "将装到" : "已装到"} ${agentDir}，而桌面客户端默认读自己的 runtime/agent。`);
   console.log("要让客户端用这份配置：启动前设 PI_CODING_AGENT_DIR 指向同一个目录。");
 }
