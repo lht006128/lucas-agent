@@ -40,7 +40,7 @@ function seedDir(): string {
 
 /** `~/x`, `file:///x` and (on Windows) Git-Bash `/c/x` mean what they mean to pi. */
 export { defaultRuntimeAgentDir, normalizeAgentDir, ownsAgentDir, runtimeAgentDir } from "./agent-dir.mjs";
-import { defaultRuntimeAgentDir, ownsAgentDir, runtimeAgentDir } from "./agent-dir.mjs";
+import { ownsAgentDir, runtimeAgentDir } from "./agent-dir.mjs";
 
 /** Files pi reads on start that this build ships defaults for. */
 const SEEDED_FILES = ["APPEND_SYSTEM.md", join("agents", "review.md"), join("agents", "audit.md")];
