@@ -41,7 +41,7 @@ async function isRunning(sessionId: string): Promise<boolean> {
 export default function StudioSessionPage() {
   const params = useParams<{ id: string }>();
   const id = params?.id ?? "";
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [messages, setMessages] = useState<Message[] | null>(null);
   const [name, setName] = useState("");
   const [prompt, setPrompt] = useState("");
   const [running, setRunning] = useState(false);
@@ -66,7 +66,11 @@ export default function StudioSessionPage() {
       setName(body.info?.name?.trim() ?? "");
       setError("");
     } catch (cause) {
-      if (ticket === newest.current) setError(cause instanceof Error ? cause.message : String(cause));
+      if (ticket === newest.current) {
+        setError(cause instanceof Error ? cause.message : String(cause));
+        // A failed read is not "still loading": settle the skeleton so the error shows.
+        setMessages((was) => was ?? []);
+      }
     }
   }, [id]);
 
@@ -99,7 +103,7 @@ export default function StudioSessionPage() {
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: "end" });
-  }, [messages.length]);
+  }, [messages?.length]);
 
   const send = async () => {
     const text = prompt.trim();
@@ -148,7 +152,12 @@ export default function StudioSessionPage() {
 
       <main className="st-main st-main-thread">
         <div className="st-thread">
-          {messages.map((message, index) => {
+          {messages === null && (
+            <div className="st-skeleton">
+              <span /><span /><span />
+            </div>
+          )}
+          {(messages ?? []).map((message, index) => {
             const text = textOf(message.content).trim();
             const tools = toolNames(message.content);
             if (text === "" && tools.length === 0) return null;

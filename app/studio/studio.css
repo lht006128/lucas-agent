@@ -440,3 +440,18 @@
   max-height: 220px;
   overflow: auto;
 }
+
+/* First paint while the transcript is on its way: three quiet bars, not a spinner. */
+.st-skeleton { display: flex; flex-direction: column; gap: 10px; max-width: 688px; margin: 0 auto; width: 100%; }
+.st-skeleton > span {
+  display: block;
+  height: 11px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  animation: st-breathe 1.5s ease-in-out infinite;
+}
+.st-skeleton > span:nth-child(1) { width: 62%; }
+.st-skeleton > span:nth-child(2) { width: 84%; animation-delay: 0.12s; }
+.st-skeleton > span:nth-child(3) { width: 44%; animation-delay: 0.24s; }
+@keyframes st-breathe { 0%, 100% { opacity: 0.5; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .st-skeleton > span { animation: none; } }
