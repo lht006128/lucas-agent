@@ -25,8 +25,6 @@ PI_CODING_AGENT_DIR > LUCAS_AGENT_DIR > <app>/runtime/agent
 
 显式配置的目录只读不播种，所以 Docker 挂载、CI 测试夹具、已有 `~/.pi/agent` 的用户都不受影响。
 
-> 构建注意：本机用 `--webpack` 构建可能在 webpack 阶段因内存不足（OOM）或 `EPERM: readlink` 失败；`next build`（Turbopack）可通过。CI 仍用 `npm run build`。
-
 ## 定制内容
 
 这个 fork 在原版 Pi Web 上做了五件事：LUCAS 品牌与插画主题、由 Pi Web 接管 `todo` 工具（面板可点、输入框上方常驻）、改文件后自动派 `review` 子代理、一轮结束后自动派 `audit` 子代理全量复查、Agents 面板清理已完成子会话。
@@ -41,12 +39,15 @@ PI_CODING_AGENT_DIR > LUCAS_AGENT_DIR > <app>/runtime/agent
 npm run dev              # http://127.0.0.1:30141
 ```
 
-这时一个空目录启动会播种到 `<app>/runtime/agent`。要改用你原本的 pi 数据目录：
+这时一个空目录启动会播种到 `<app>/runtime/agent`。要改用你原本的 pi 数据目录，注意：**显式指定的目录不会被自动播种**，得把四样配置装进去，否则换个目录就等于换了规则和 profile：
 
 ```bash
 $env:PI_CODING_AGENT_DIR = "$env:USERPROFILE\.pi\agent"
+npm run setup:lucas      # 装到上面指定的目录
 npm run dev
 ```
+
+只要原版行为、不要 LUCAS 的规则和 profile，就跳过 `setup:lucas`。
 
 想反过来手动把 LUCAS 的四样配置装进 `~/.pi/agent`（老方式，带备份与合并保护）：
 
@@ -54,7 +55,7 @@ npm run dev
 npm run setup:lucas      # 预览：npm run setup:lucas -- --dry-run
 ```
 
-`setup:lucas` 把四样用户级配置装进 `~/.pi/agent`（Windows 是 `%USERPROFILE%\.pi\agent`）：
+`setup:lucas` 把四样配置装进**当前 `PI_CODING_AGENT_DIR` 指向的目录**（没设时是 `~/.pi/agent`，Windows 为 `%USERPROFILE%\.pi\agent`）：
 
 | 文件 | 作用 | 缺了会怎样 |
 | --- | --- | --- |

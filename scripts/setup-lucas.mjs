@@ -5,9 +5,10 @@
  * 把 pi 的「用户级」配置装到 agent 目录（默认 ~/.pi/agent）：
  *   APPEND_SYSTEM.md   全局追加规则（五阶段流程等）
  *   agents/review.md   自动复查用的 review profile（缺了它自动复查会静默失效）
+ *   agents/audit.md    一轮结束后的全量复查 profile
  *   settings.json      合并 defaultTools（只补齐，不改写）
  *
- * 这些文件不在仓库里生效范围（pi 只从 agent 目录读它们），所以克隆后必须跑一次。
+ * 桌面客户端（lucas-agent）不需要跑这个脚本：它启动时自动播种到 app 自己的\n * runtime/agent。这里只用于想把同一套配置装进已有 agent 目录的场景。
  *
  * 用法：
  *   node scripts/setup-lucas.mjs           安装 / 更新
