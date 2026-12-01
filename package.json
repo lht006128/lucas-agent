@@ -51,6 +51,7 @@
     "desktop": "electron .",
     "desktop:dev": "electron . --dev",
     "desktop:build": "next build --webpack && electron .",
+    "dist": "node node_modules/next/dist/bin/next build && electron-builder --win",
     "test:terminal": "node e2e/terminal.mjs",
     "test:e2e": "node e2e/run.mjs",
     "test": "node --experimental-strip-types --test \"app/**/*.test.mjs\" \"components/**/*.test.mjs\" \"hooks/**/*.test.mjs\" \"lib/**/*.test.mjs\" \"public/**/*.test.mjs\"",
@@ -80,6 +81,7 @@
   },
   "devDependencies": {
     "electron": "^39.0.0",
+    "electron-builder": "^25.1.8",
     "@tailwindcss/postcss": "^4.2.2",
     "@types/js-yaml": "^4.0.9",
     "@types/mdast": "^4.0.4",

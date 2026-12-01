@@ -1,0 +1,54 @@
+# Packaging for the desktop client.
+#
+# `asar: false` on purpose: the shell runs `node_modules/next` as a child process and
+# pi-web loads native modules (node-pty) and reads lucas-setup/ at runtime. An asar
+# archive breaks all three, and the unpack list would end up listing most of the tree
+# anyway. The app ships as a plain folder inside resources/.
+appId: dev.lucas.agent
+productName: LUCAS
+copyright: LUCAS Agent
+
+directories:
+  output: dist
+  buildResources: build
+
+# Everything the server needs at runtime. Sources and tests are excluded so the
+# installer does not carry the repository.
+files:
+  - electron/**
+  - .next/**
+  - "!.next/cache/**"
+  - "!.next/dev/**"
+  - bin/**
+  - public/**
+  - lib/agent-dir.mjs
+  - lucas-setup/**
+  - next.config.ts
+  - package.json
+  - "!**/*.map"
+  - "!**/*.test.mjs"
+  - node_modules/**
+
+asar: false
+npmRebuild: false
+
+# electron-builder always excludes `**/node_modules`, which also strips
+# `.next/node_modules` — the hashed externals Turbopack emits for undici, web-push
+# and node-pty. Without them the packaged server dies while loading its
+# instrumentation hook. Copied in explicitly instead.
+extraResources:
+  - from: .next/node_modules
+    to: app/.next/node_modules
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  artifactName: "LUCAS-${version}-${arch}.${ext}"
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  shortcutName: LUCAS

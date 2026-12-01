@@ -9,7 +9,9 @@ const http = require("node:http");
 const net = require("node:net");
 const path = require("node:path");
 
-const ROOT = path.join(__dirname, "..");
+// In a packaged build the app lives in resources/app (asar is off, see
+// electron-builder.yml); in the repo it is the folder above this one.
+const ROOT = app.isPackaged ? path.join(process.resourcesPath, "app") : path.join(__dirname, "..");
 const IS_DEV = process.argv.includes("--dev") || process.env.LUCAS_DEV === "1";
 const configuredPort = Number(process.env.LUCAS_PORT);
 const FIRST_PORT = Number.isInteger(configuredPort) && configuredPort > 1024 ? configuredPort : 30141;

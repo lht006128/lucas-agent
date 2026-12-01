@@ -53,3 +53,6 @@ e2e_*.mjs
 # Test/audit output written by helper runs from the repo root.
 /test-out-*
 
+
+# electron-builder output (200 MB installer + unpacked app)
+/dist/
