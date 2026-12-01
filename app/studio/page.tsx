@@ -7,6 +7,8 @@
 // Only what the server can actually do is on screen: no placeholders for panels that
 // do not exist yet.
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { ModelPicker } from "./ModelPicker";
+import { useModels } from "./use-models";
 import "./studio.css";
 
 type SessionRow = {
@@ -62,7 +64,71 @@ export default function StudioPage() {
     void load();
   }, [load]);
 
+  // The model list is scoped to a directory, and the picker is useless without one:
+  // resolve the default before the first paint of the composer rather than waiting for
+  // a send. The server's catalogue endpoint refuses a directory that is not an allowed
+  // root, and a fresh default folder is one, so it is authorized the same way the rest
+  // of the app authorizes a workspace — before the catalogue is asked for.
+  const [defaultReady, setDefaultReady] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch("/api/default-cwd", { method: "POST", cache: "no-store" });
+        const body = (await res.json().catch(() => ({}))) as { cwd?: string };
+        if (cancelled || !res.ok || !body.cwd) return;
+        await fetch("/api/cwd/validate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ cwd: body.cwd }),
+        });
+        if (cancelled) return;
+        setDefaultCwd(body.cwd);
+        setDefaultReady(true);
+      } catch {
+        /* the send path retries and reports */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const groups = useMemo(() => groupSessions(rows), [rows]);
+  // The picker needs a directory the server will accept, so the typed path goes
+  // through the same validation the rest of the app uses; the catalogue is then read
+  // for that directory.
+  const [validated, setValidated] = useState("");
+  useEffect(() => {
+    const typed = cwd.trim();
+    if (typed === "") {
+      setValidated("");
+      return;
+    }
+    // One request per keystroke would be noise; wait for a pause.
+    const timer = setTimeout(() => {
+      void (async () => {
+        try {
+          const res = await fetch("/api/cwd/validate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ cwd: typed }),
+          });
+          const body = (await res.json().catch(() => ({}))) as { cwd?: string; error?: string };
+          if (!res.ok || body.error) {
+            setValidated("");
+            return;
+          }
+          setValidated(body.cwd ?? typed);
+        } catch {
+          setValidated("");
+        }
+      })();
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [cwd]);
+
+  const models = useModels(validated || (defaultReady ? defaultCwd : ""), true);
 
   const start = async () => {
     const text = prompt.trim();
@@ -72,7 +138,7 @@ export default function StudioPage() {
     try {
       // The server requires a directory; a fetch still in flight must not turn a send
       // into a 400, so resolve it here when it is not known yet.
-      let target = cwd.trim() || defaultCwd;
+      let target = validated || (defaultReady ? defaultCwd : "");
       if (target === "") {
         const res = await fetch("/api/default-cwd", { method: "POST", cache: "no-store" });
         const body = (await res.json().catch(() => ({}))) as { cwd?: string; error?: string };
@@ -85,7 +151,14 @@ export default function StudioPage() {
       const res = await fetch("/api/agent/new", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cwd: target, type: "prompt", message: text }),
+        body: JSON.stringify({
+          cwd: target,
+          type: "prompt",
+          message: text,
+          ...(models.choice
+            ? { provider: models.choice.provider, modelId: models.choice.modelId, thinkingLevel: models.choice.thinkingLevel }
+            : {}),
+        }),
       });
       const body = (await res.json().catch(() => ({}))) as {
         sessionId?: string;
@@ -170,7 +243,14 @@ export default function StudioPage() {
               <button className="st-tool" title="工具（未接）" disabled>⌗</button>
               <span className="st-perm">始终授权</span>
               <span className="st-spacer" />
-              <span className="st-model" title="使用服务端默认模型">默认模型</span>
+              <ModelPicker
+                rows={models.rows}
+                choice={models.choice}
+                levels={models.levels}
+                onModel={models.selectModel}
+                onLevel={models.selectLevel}
+                disabled={sending}
+              />
               <button className="st-tool" title="语音（未接）" disabled>◍</button>
               <button className="st-send" onClick={() => void start()} disabled={sending} title="发送">
                 {sending ? "…" : "↑"}
@@ -189,6 +269,7 @@ export default function StudioPage() {
           </div>
 
           {error !== "" && <div className="st-error">{error}</div>}
+          {models.error !== "" && <div className="st-error">{models.error}</div>}
         </div>
       </main>
     </div>

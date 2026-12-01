@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -41,10 +41,44 @@ function seedDir(env: NodeJS.ProcessEnv = process.env): string {
 
 /** `~/x`, `file:///x` and (on Windows) Git-Bash `/c/x` mean what they mean to pi. */
 export { defaultRuntimeAgentDir, normalizeAgentDir, ownsAgentDir, runtimeAgentDir } from "./agent-dir.mjs";
-import { defaultRuntimeAgentDir, ownsAgentDir, runtimeAgentDir } from "./agent-dir.mjs";
+import { defaultRuntimeAgentDir, normalizeAgentDir, ownsAgentDir, runtimeAgentDir } from "./agent-dir.mjs";
 
 /** Files pi reads on start that this build ships defaults for. */
 const SEEDED_FILES = ["APPEND_SYSTEM.md", join("agents", "review.md"), join("agents", "audit.md")];
+
+/**
+ * Credentials and the model catalogue are the two things a fresh directory cannot
+ * invent: without them every prompt fails with 401 and the model picker is empty.
+ * They are copied from a previous pi install when one exists, never overwritten.
+ */
+const SEEDED_FROM_HOME = ["auth.json", "models-store.json"];
+
+function seedCredentials(agentDir: string, env: NodeJS.ProcessEnv = process.env): string[] {
+  // `LUCAS_LEGACY_AGENT_DIR` exists for a pi install kept somewhere else, and for the
+  // tests, which must not read the developer's real credentials.
+  const legacy = env.LUCAS_LEGACY_AGENT_DIR?.trim()
+    ? normalizeAgentDir(env.LUCAS_LEGACY_AGENT_DIR)
+    : join(homedir(), ".pi", "agent");
+  if (resolve(legacy) === resolve(agentDir)) return [];
+  const written: string[] = [];
+  for (const name of SEEDED_FROM_HOME) {
+    const source = join(legacy, name);
+    const target = join(agentDir, name);
+    if (!existsSync(source)) continue;
+    // Only a file that is not there yet is copied. A file that exists — even one the
+    // operator emptied — is theirs, and overwriting it would resurrect credentials
+    // they removed on purpose.
+    if (existsSync(target)) continue;
+    writeFileSync(target, readFileSync(source), { mode: 0o600 });
+    try {
+      chmodSync(target, 0o600);
+    } catch {
+      /* the mode is best effort on a filesystem that has none */
+    }
+    written.push(name);
+  }
+  return written;
+}
 
 /**
  * `settings.json` is written rather than copied: `defaultTools` needs the platform
@@ -139,10 +173,17 @@ export function ensureRuntimeAgentDir(env: NodeJS.ProcessEnv = process.env): str
       return false;
     }
     if (shouldSeed(dir)) {
+      // The two steps are independent: credentials that cannot be copied must not
+      // discard the files that were.
       try {
         seeded = seed(dir, process.platform, env);
       } catch (error) {
         console.error(`[lucas] cannot seed ${dir}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+      try {
+        seeded = [...seeded, ...seedCredentials(dir, env)];
+      } catch (error) {
+        console.error(`[lucas] cannot copy credentials into ${dir}: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
     return true;

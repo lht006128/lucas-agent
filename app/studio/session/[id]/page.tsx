@@ -6,6 +6,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { ModelPicker } from "../../ModelPicker";
+import { useModels } from "../../use-models";
 import "../../studio.css";
 
 type Block = { type: string; text?: string; toolName?: string; name?: string };
@@ -48,6 +50,7 @@ export default function StudioSessionPage() {
   /** The session the state above belongs to, so a switch never paints stale content. */
   const [forId, setForId] = useState("");
   const [name, setName] = useState("");
+  const [sessionCwd, setSessionCwd] = useState("");
   const [prompt, setPrompt] = useState("");
   const [running, setRunning] = useState(false);
   const [sending, setSending] = useState(false);
@@ -58,6 +61,8 @@ export default function StudioSessionPage() {
   /** The id this render's async work is allowed to write state for. */
   const liveId = useRef(id);
   liveId.current = id;
+  /** Same for the session-state reads, which can resolve out of order. */
+  const liveTicket = useRef(0);
 
   const load = useCallback(async () => {
     if (id === "") return;
@@ -66,12 +71,13 @@ export default function StudioSessionPage() {
       const res = await fetch(`/api/sessions/${encodeURIComponent(id)}?force=1&tail=400`, { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const body = (await res.json()) as {
-        info?: { name?: string };
+        info?: { name?: string; cwd?: string };
         context?: { messages?: Message[] };
       };
       if (ticket !== newest.current || liveId.current !== id) return;
       setMessages(Array.isArray(body.context?.messages) ? body.context.messages : []);
       setName(body.info?.name?.trim() ?? "");
+      setSessionCwd(body.info?.cwd?.trim() ?? "");
       setForId(id);
       setError("");
     } catch (cause) {
@@ -91,6 +97,8 @@ export default function StudioSessionPage() {
     setMessages(null);
     setForId("");
     setName("");
+    setSessionCwd("");
+    setLive(null);
     setError("");
     setPrompt("");
     setRunning(false);
@@ -138,6 +146,91 @@ export default function StudioSessionPage() {
     bottom.current?.scrollIntoView({ block: "end" });
   }, [messages?.length]);
 
+  // The picker writes through to the running session: a choice that only lived in the
+  // browser would be exactly the empty shell this screen was meant to replace.
+  const models = useModels(sessionCwd);
+
+  // The session's real model, so the picker shows what the run uses rather than what
+  // the browser remembers.
+  const [live, setLive] = useState<{ provider?: string; modelId?: string; thinkingLevel?: string } | null>(null);
+  const refreshLive = useCallback(async () => {
+    if (id === "") return;
+    const to = id;
+    const ticket = ++liveTicket.current;
+    try {
+      const res = await fetch(`/api/agent/${encodeURIComponent(to)}?systemPrompt=0`, { cache: "no-store" });
+      if (!res.ok) return;
+      const body = (await res.json().catch(() => ({}))) as {
+        state?: { model?: { provider?: string; id?: string }; thinkingLevel?: string };
+      };
+      // A late answer for the previous session must not overwrite this one.
+      if (ticket !== liveTicket.current || liveId.current !== to) return;
+      const model = body.state?.model;
+      setLive({
+        provider: model?.provider,
+        modelId: model?.id,
+        thinkingLevel: body.state?.thinkingLevel,
+      });
+    } catch {
+      /* the picker falls back to the stored choice */
+    }
+  }, [id]);
+  useEffect(() => {
+    void refreshLive();
+  }, [id, refreshLive]);
+  const command = useCallback(async (payload: Record<string, unknown>) => {
+    if (id === "") throw new Error("会话 id 尚未就绪");
+    const to = id;
+    const res = await fetch(`/api/agent/${encodeURIComponent(to)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok || body.error) throw new Error(body.error ?? `HTTP ${res.status}`);
+  }, [id]);
+
+  const pickModel = async (provider: string, modelId: string) => {
+    if (!models.choice) return;
+    const previous = models.choice;
+    models.selectModel(provider, modelId);
+    try {
+      await command({ type: "set_model", provider, modelId });
+      if (liveId.current === id) {
+        setError("");
+        // Read the session back: the server is the only one that knows what it accepted.
+        void refreshLive();
+      }
+    } catch (cause) {
+      // A refused switch must not leave the label claiming it happened, and it must
+      // not touch the session that is open now. The rollback happens either way: the
+      // rejected model must not stay in the shared store for the next session.
+      if (previous) models.remember(previous);
+      if (liveId.current === id) setError(cause instanceof Error ? cause.message : String(cause));
+    }
+  };
+
+  const pickLevel = async (level: string) => {
+    if (!models.choice) return;
+    const previous = models.choice;
+    // The level belongs to the model the session runs, which is not always the one the
+    // browser remembers.
+    const target = shownChoice ?? models.choice;
+    models.remember({ provider: target.provider, modelId: target.modelId, thinkingLevel: level });
+    try {
+      await command({ type: "set_thinking_level", level });
+      if (liveId.current === id) {
+        setError("");
+        void refreshLive();
+      }
+    } catch (cause) {
+      if (liveId.current === id) {
+        if (previous) models.remember(previous);
+        setError(cause instanceof Error ? cause.message : String(cause));
+      }
+    }
+  };
+
   const send = async () => {
     const text = prompt.trim();
     const to = id;
@@ -165,6 +258,10 @@ export default function StudioSessionPage() {
   };
 
   const shown = forId === id ? messages : null;
+  // What the session actually runs: its own state wins over the remembered choice.
+  const shownChoice = live?.provider && live?.modelId
+    ? { provider: live.provider, modelId: live.modelId, thinkingLevel: live.thinkingLevel ?? models.choice?.thinkingLevel ?? "" }
+    : models.choice;
 
   return (
     <div className="st-root">
@@ -225,6 +322,7 @@ export default function StudioSessionPage() {
 
         <div className="st-thread-composer">
           {error !== "" && <div className="st-error">{error}</div>}
+          {models.error !== "" && <div className="st-error">{models.error}</div>}
           <div className="st-composer">
             <textarea
               className="st-input"
@@ -242,6 +340,14 @@ export default function StudioSessionPage() {
             <div className="st-bar">
               <span className="st-perm">{running ? "运行中…" : "始终授权"}</span>
               <span className="st-spacer" />
+              <ModelPicker
+                rows={models.rows}
+                choice={shownChoice}
+                levels={shownChoice ? models.levelsFor(shownChoice.provider, shownChoice.modelId) : models.levels}
+                onModel={(provider, modelId) => void pickModel(provider, modelId)}
+                onLevel={(level) => void pickLevel(level)}
+                disabled={sending}
+              />
               <button className="st-send" onClick={() => void send()} disabled={sending} title="发送">
                 {sending ? "…" : "↑"}
               </button>
