@@ -324,7 +324,10 @@
   background: rgba(255, 105, 97, 0.09);
 }
 
-.st-tool.is-off, .st-icon.is-off { opacity: 0.4; cursor: default; }\n.st-tool.is-off:hover, .st-icon.is-off:hover { background: transparent; color: var(--st-muted); }\n\n/* ── conversation ─────────────────────────────────────────────────────── */
+.st-tool.is-off, .st-icon.is-off { opacity: 0.4; cursor: default; }
+.st-tool.is-off:hover, .st-icon.is-off:hover { background: transparent; color: var(--st-muted); }
+
+/* ── conversation ─────────────────────────────────────────────────────── */
 .st-main-thread {
   flex-direction: column;
   align-items: stretch;
