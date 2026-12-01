@@ -92,7 +92,7 @@ export default function StudioPage() {
       if (!res.ok || body.error) throw new Error(body.error ?? `HTTP ${res.status}`);
       const id = body.sessionId ?? body.data?.sessionId;
       if (!id) throw new Error("服务器没有返回会话 id");
-      window.location.href = `/?session=${encodeURIComponent(id)}`;
+      window.location.href = `/studio/session/${encodeURIComponent(id)}`;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -105,12 +105,12 @@ export default function StudioPage() {
       <aside className="st-rail">
         <div className="st-rail-top">
           <button className="st-icon" title="切换侧栏" aria-label="切换侧栏">▤</button>
-          <button className="st-icon" title="搜索会话" aria-label="搜索会话">⌕</button>
+          <button className="st-icon is-off" title="搜索（未接）" aria-disabled>⌕</button>
         </div>
 
-        <button className="st-new" onClick={() => void load()}>
+        <button className="st-new" onClick={() => { void load(); setPrompt(""); }}>
           <span className="st-plus">＋</span>
-          <span>新建任务</span>
+          <span>刷新列表</span>
           <span className="st-key">⇧</span>
         </button>
 
@@ -127,7 +127,7 @@ export default function StudioPage() {
               </button>
               {!collapsed[group.name] &&
                 group.rows.map((row) => (
-                  <a key={row.id} className="st-row" href={`/?session=${encodeURIComponent(row.id)}`}>
+                  <a key={row.id} className="st-row" href={`/studio/session/${encodeURIComponent(row.id)}`}>
                     {row.name?.trim() || row.id.slice(0, 22)}
                   </a>
                 ))}
@@ -156,19 +156,19 @@ export default function StudioPage() {
               rows={2}
               onChange={(event) => setPrompt(event.target.value)}
               onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.shiftKey) {
+                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                   event.preventDefault();
                   void start();
                 }
               }}
             />
             <div className="st-bar">
-              <button className="st-tool" title="添加附件">＋</button>
-              <button className="st-tool" title="工具">⌗</button>
+              <button className="st-tool is-off" title="附件（未接）" aria-disabled>＋</button>
+              <button className="st-tool is-off" title="工具（未接）" aria-disabled>⌗</button>
               <span className="st-perm">始终授权</span>
               <span className="st-spacer" />
-              <span className="st-model">M3.1-Flash <span className="st-dim">max</span></span>
-              <button className="st-tool" title="语音输入">◍</button>
+              <span className="st-model" title="使用服务端默认模型">默认模型</span>
+              <button className="st-tool is-off" title="语音（未接）" aria-disabled>◍</button>
               <button className="st-send" onClick={() => void start()} disabled={sending} title="发送">
                 {sending ? "…" : "↑"}
               </button>

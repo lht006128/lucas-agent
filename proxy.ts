@@ -88,4 +88,4 @@ export function proxy(request: NextRequest) {
   return NextResponse.next();
 }
 
-export const config = { matcher: ["/", "/studio", "/login", "/api/:path*"] };
+export const config = { matcher: ["/", "/studio", "/studio/:path*", "/login", "/api/:path*"] };
