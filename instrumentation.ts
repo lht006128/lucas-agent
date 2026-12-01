@@ -5,6 +5,11 @@ export async function register(): Promise<void> {
   // NEXT_RUNTIME branch. An early `return` instead of this `if` would leave the
   // Node calls in the Edge module.
   if (process.env.NEXT_RUNTIME === "nodejs") {
+    // Before anything else loads: this build keeps pi's settings, profiles and
+    // sessions inside the app, and `PI_CODING_AGENT_DIR` must be set before a
+    // module that reads it is evaluated.
+    const { ensureRuntimeAgentDir } = await import("./lib/lucas-runtime");
+    ensureRuntimeAgentDir();
     const { registerNodeInstrumentation } = await import("./instrumentation-node");
     registerNodeInstrumentation();
   }

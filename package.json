@@ -1,6 +1,7 @@
 {
   "name": "@agegr/pi-web",
   "version": "0.18.0",
+  "main": "electron/main.cjs",
   "description": "Web UI for the pi coding agent",
   "homepage": "https://github.com/agegr/pi-web#readme",
   "repository": {
@@ -32,6 +33,8 @@
     "!.next/**/*.js.map",
     "public",
     "next.config.ts",
+    "lucas-setup",
+    "electron",
     "package.json"
   ],
   "scripts": {
@@ -43,6 +46,8 @@
     "start:lan": "next start -H 0.0.0.0 -p 30141",
     "lint": "eslint .",
     "setup:lucas": "node scripts/setup-lucas.mjs",
+    "desktop": "electron .",
+    "desktop:dev": "electron . --dev",
     "test:terminal": "node e2e/terminal.mjs",
     "test:e2e": "node e2e/run.mjs",
     "test": "node --experimental-strip-types --test \"app/**/*.test.mjs\" \"components/**/*.test.mjs\" \"hooks/**/*.test.mjs\" \"lib/**/*.test.mjs\" \"public/**/*.test.mjs\"",
@@ -71,6 +76,7 @@
     "web-push": "^3.6.7"
   },
   "devDependencies": {
+    "electron": "^33.2.0",
     "@tailwindcss/postcss": "^4.2.2",
     "@types/js-yaml": "^4.0.9",
     "@types/mdast": "^4.0.4",

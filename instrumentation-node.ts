@@ -3,6 +3,8 @@ import { closeAllAgentEventStreams } from "@/lib/agent-event-stream";
 import { applyCodemodeWorkerDefault } from "@/lib/codemode-workers";
 
 export function registerNodeInstrumentation(): void {
+  // `PI_CODING_AGENT_DIR` is already set by instrumentation.ts, before this
+  // module (and the paths it reads) were loaded.
   // Before any session can run a codemode script (lib/codemode-workers.ts).
   applyCodemodeWorkerDefault();
 
