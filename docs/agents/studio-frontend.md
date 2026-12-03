@@ -255,7 +255,7 @@ half-finished copy is removed so the next launch retries).
   profiles or the seeding rule.
 - **The review level is per project, and below `max` the harness dispatches nothing**
   (`lib/review-level-shared.ts` for the vocabulary, `lib/review-level.ts` for the store,
-  `app/api/review-level/route.ts` for `GET/PUT ?cwd=`). `mid` and `low` instead add a
+  `app/api/review-level/route.ts` for `GET ?cwd=` and `PUT { cwd, level }`). `mid` and `low` instead add a
   guideline to the system prompt in `before_agent_start`, telling the model it owns the
   decision and may call `Agent` with `subagent_type: "review"` / `"audit"` itself — so a
   session at those levels can legitimately show no verifier at all. Two things this
