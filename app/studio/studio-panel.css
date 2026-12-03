@@ -1,0 +1,360 @@
+/* A session's own numbers: a compact bar as the button, details in a popover. */
+.s-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px 0 6px;
+  border: 0;
+  border-radius: 99px;
+  background: transparent;
+  color: var(--s-ink-3);
+  font: inherit;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.s-meter:hover { background: var(--s-hover); color: var(--s-ink-2); }
+.s-meter-bar {
+  display: block;
+  width: 30px;
+  height: 4px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--s-ink-3) 25%, transparent);
+  overflow: hidden;
+}
+.s-meter-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--s-accent);
+  transition: width 0.3s ease;
+}
+.s-meter[data-level="high"] .s-meter-bar > span { background: var(--s-warn); }
+.s-meter[data-level="full"] .s-meter-bar > span { background: var(--s-danger); }
+.s-meter[data-level="unknown"] .s-meter-bar { display: none; }
+.s-meter-text { font-variant-numeric: tabular-nums; }
+
+.s-stats {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 12px;
+  padding: 4px 8px 8px;
+  font-size: 12px;
+}
+.s-stats > span:nth-child(odd) { color: var(--s-ink-3); }
+.s-stats > span:nth-child(even) { text-align: right; font-family: var(--s-mono); font-size: 11.5px; }
+
+/* ── a subagent run, read-only ──────────────────────────────────────── */
+.s-sub-msg { display: flex; flex-direction: column; gap: 3px; padding: 8px 0; border-bottom: 1px solid var(--s-line-soft); }
+.s-sub-msg:last-child { border-bottom: 0; }
+.s-sub-role {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--s-ink-3);
+}
+.s-sub-text { font-size: 12.5px; line-height: 1.6; color: var(--s-ink); white-space: pre-wrap; word-break: break-word; }
+.s-sub-assistant { font-size: 13px; }
+
+/* The right-hand panel: file tree, file view, terminal. Same tokens as the rest. */
+
+.s-panel {
+  position: relative;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100%;
+  border-left: 1px solid var(--s-line);
+  background: var(--s-panel);
+}
+
+.s-panel-resize {
+  position: absolute;
+  top: 0;
+  left: -3px;
+  z-index: 20;
+  width: 6px;
+  height: 100%;
+  cursor: col-resize;
+}
+.s-panel-resize:hover::after,
+.s-panel-resize[data-dragging="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 0 2px;
+  background: var(--s-accent-line);
+}
+
+.s-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  height: 38px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--s-line-soft);
+}
+.s-panel-tab {
+  height: 26px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--r2);
+  background: transparent;
+  color: var(--s-ink-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.s-panel-tab:hover { background: var(--s-hover); color: var(--s-ink); }
+.s-panel-tab[data-active="true"] { background: var(--s-selected); color: var(--s-ink); font-weight: 600; }
+.s-panel-head .s-spacer { flex: 1; }
+
+.s-panel-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* A hidden tab keeps its process: `hidden` removes it from layout, not from the DOM. */
+.s-panel-hidden { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.s-panel-hidden[hidden] { display: none; }
+.s-panel-tree { flex: 1; min-height: 0; overflow-y: auto; padding: 8px; }
+.s-panel-file { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.s-panel-file-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  padding: 4px 8px 4px 4px;
+  border-bottom: 1px solid var(--s-line-soft);
+}
+.s-panel-file-name {
+  font-family: var(--s-mono);
+  font-size: 11px;
+  color: var(--s-ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.s-panel-file-body { flex: 1; min-height: 0; overflow: auto; padding: 10px; }
+
+/* ── tree ─────────────────────────────────────────────────────────────── */
+
+.s-tree { display: flex; flex-direction: column; gap: 6px; }
+.s-tree-actions { display: flex; gap: 4px; flex-wrap: wrap; }
+.s-tree-group { display: flex; flex-direction: column; gap: 1px; }
+.s-tree-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  min-height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--r1);
+  background: transparent;
+  color: var(--s-ink-2);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.s-tree-row:hover { background: var(--s-hover); color: var(--s-ink); }
+.s-tree-row[data-active="true"] { background: var(--s-selected); color: var(--s-ink); }
+.s-tree-row[data-dim="true"] { opacity: 0.55; }
+.s-tree-caret { display: inline-flex; width: 10px; flex-shrink: 0; color: var(--s-ink-3); transition: transform 0.14s ease; }
+.s-tree-caret[data-open="true"] { transform: rotate(90deg); }
+.s-tree-icon { display: inline-flex; flex-shrink: 0; }
+.s-tree-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.s-tree-note { display: flex; align-items: center; gap: 6px; padding: 6px; color: var(--s-ink-3); font-size: 12px; }
+
+.s-change {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  flex-shrink: 0;
+  font-family: var(--s-mono);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--s-ink-3);
+}
+.s-change[data-state="added"], .s-change[data-state="untracked"] { color: var(--s-ok); }
+.s-change[data-state="deleted"] { color: var(--s-danger); }
+.s-change[data-state="modified"] { color: var(--s-warn); }
+.s-change[data-state="conflict"] { color: var(--s-danger); }
+.s-change-count { flex-shrink: 0; font-family: var(--s-mono); font-size: 10px; color: var(--s-ink-3); }
+
+/* ── file view ────────────────────────────────────────────────────────── */
+
+/* The file viewer's column: meta bar on top, the content below it. */
+.s-file-code { display: flex; flex-direction: column; gap: 8px; }
+
+.s-file-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  font-family: var(--s-mono);
+  font-size: 10.5px;
+  color: var(--s-ink-3);
+}
+.s-file-lang { color: var(--s-ink-2); }
+.s-file-pre {
+  margin: 0;
+  font-family: var(--s-mono);
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--s-ink);
+}
+.s-file-line { display: flex; gap: 10px; }
+.s-file-lineno {
+  flex-shrink: 0;
+  width: 3.2em;
+  text-align: right;
+  color: var(--s-ink-3);
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+.s-file-linetext { flex: 1; min-width: 0; white-space: pre-wrap; word-break: break-word; }
+.s-file-image { display: flex; align-items: flex-start; justify-content: center; }
+.s-file-image img { max-width: 100%; border-radius: var(--r2); border: 1px solid var(--s-line); }
+.s-file-markdown { font-size: 13px; }
+
+/* A line, or a range, quoted into the composer. */
+.s-file-line { cursor: pointer; }
+.s-file-line:hover { background: var(--s-hover); }
+.s-file-line[data-selected="true"] { background: var(--s-accent-soft); }
+.s-file-line[data-selected="true"] .s-file-lineno { color: var(--s-accent); }
+
+/* The diff against HEAD, in the panel: one column, sign-coloured rows. */
+.s-file-diff {
+  display: flex;
+  flex-direction: column;
+  font-family: var(--s-mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+  overflow-x: auto;
+}
+.s-diff-line { white-space: pre; padding: 0 6px; border-radius: 3px; }
+.s-diff-line[data-kind="add"] { background: color-mix(in srgb, var(--s-ok) 12%, transparent); color: var(--s-ok); }
+.s-diff-line[data-kind="del"] { background: var(--s-danger-soft); color: var(--s-danger); }
+.s-diff-line[data-kind="hunk"] { color: var(--s-ink-3); margin-top: 6px; }
+.s-diff-line[data-kind="meta"] { color: var(--s-ink-3); }
+
+/* ── terminal ─────────────────────────────────────────────────────────── */
+
+.s-terminal { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 6px 8px 8px; gap: 6px; }
+.s-terminal-holder { flex: 1; min-height: 0; overflow: hidden; }
+.s-terminal-holder .xterm { height: 100%; }
+.s-terminal-holder[data-ready="true"] { background: var(--s-bg); border-radius: var(--r2); }
+
+@media (max-width: 860px) {
+  .s-panel {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 45;
+    width: 100% !important;
+    box-shadow: var(--s-pop);
+  }
+  .s-panel-resize { display: none; }
+}
+
+/* ── git history tab ───────────────────────────────────────────────────── */
+
+.s-git-log { display: flex; flex-direction: column; gap: 1px; padding: 4px 0 12px; }
+.s-git-log-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 8px;
+  border-bottom: 1px solid var(--s-line-soft);
+  margin-bottom: 4px;
+}
+.s-git-branch { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600; color: var(--s-ink-2); }
+.s-git-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--s-accent); }
+
+.s-git-commit-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 10px 6px 8px;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.s-git-commit-row:hover { background: var(--s-hover); }
+.s-git-commit-row:focus-visible { outline: 2px solid var(--s-accent-line); outline-offset: -2px; }
+
+/* The graph cell: its width comes from the lane count the row computes. */
+.s-git-graph { position: relative; flex-shrink: 0; align-self: stretch; display: flex; align-items: stretch; }
+
+.s-git-commit-body { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.s-git-subject {
+  font-size: 12.5px;
+  color: var(--s-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.s-git-meta { font-size: 10.5px; color: var(--s-ink-3); font-family: var(--s-mono); }
+.s-git-hash { flex-shrink: 0; font-family: var(--s-mono); font-size: 10.5px; color: var(--s-ink-3); }
+.s-git-refs { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.s-git-ref {
+  padding: 0 5px;
+  border-radius: 3px;
+  background: var(--s-accent-soft);
+  color: var(--s-accent);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.s-git-commit { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px 12px; }
+.s-git-commit-head { display: flex; flex-direction: column; gap: 3px; }
+.s-git-files { display: flex; flex-direction: column; gap: 1px; }
+.s-git-status { flex-shrink: 0; width: 34px; font-size: 10px; font-weight: 600; color: var(--s-ink-3); }
+.s-git-status[data-status="A"] { color: var(--s-ok); }
+.s-git-status[data-status="D"] { color: var(--s-danger); }
+.s-git-status[data-status="M"] { color: var(--s-warn); }
+
+.s-git-patch {
+  margin: 0 0 6px;
+  padding: 6px 8px;
+  max-height: 40vh;
+  overflow: auto;
+  background: var(--s-panel);
+  border: 1px solid var(--s-line-soft);
+  border-radius: var(--r2);
+  font-family: var(--s-mono);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.s-git-patch-line[data-kind="add"] { color: var(--s-ok); }
+.s-git-patch-line[data-kind="del"] { color: var(--s-danger); }
+.s-git-patch-line[data-kind="meta"] { color: var(--s-ink-3); }
+.s-git-patch-line[data-kind="hunk"] { color: var(--s-accent); }
+
+/* A change row: the file button takes the width, its stage toggle sits at the end. */
+.s-change-row { display: flex; align-items: center; gap: 2px; }
+.s-change-row > .s-tree-row { flex: 1; min-width: 0; }
+.s-change-row > .s-chip-btn { flex-shrink: 0; width: 20px; padding: 0; justify-content: center; }
+
+/* The commit graph columns. */
+.s-git-graph svg { display: block; height: 100%; }
+.s-git-edge { fill: none; stroke: var(--s-line); stroke-width: 1.5; }
+.s-git-node-dot {
+  position: absolute;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  margin: -3.5px 0 0 -3.5px;
+  border-radius: 50%;
+  background: var(--s-bg);
+  border: 1.8px solid var(--s-accent);
+}
+.s-git-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }

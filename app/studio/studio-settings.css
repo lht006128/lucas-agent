@@ -1,0 +1,250 @@
+/* Settings, the directory picker, and the few sidebar bits that only one screen uses.
+   Tokens come from studio.css. */
+
+/* ── settings ─────────────────────────────────────────────────────────── */
+
+.s-settings {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 32px;
+  padding: 24px 32px 48px;
+  align-items: start;
+}
+
+.s-settings-nav {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.s-settings-nav-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: var(--r2);
+  background: transparent;
+  color: var(--s-ink-2);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.s-settings-nav-item:hover { background: var(--s-hover); color: var(--s-ink); }
+.s-settings-nav-item[data-active="true"] { background: var(--s-selected); color: var(--s-ink); font-weight: 600; }
+.s-settings-nav-hint { font-size: 11px; font-weight: 400; color: var(--s-ink-3); }
+
+.s-settings-body { max-width: 640px; display: flex; flex-direction: column; gap: 4px; }
+.s-settings-title { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.015em; }
+.s-settings-lead { margin: 2px 0 14px; font-size: 12.5px; color: var(--s-ink-2); }
+.s-settings-subtitle { margin: 22px 0 10px; font-size: 13px; font-weight: 600; color: var(--s-ink-2); }
+.s-settings-loading { display: flex; align-items: center; gap: 8px; color: var(--s-ink-3); font-size: 12.5px; }
+
+.s-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--s-line-soft);
+}
+.s-setting-row[data-align="start"] { align-items: flex-start; }
+.s-setting-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.s-setting-text .s-hint { max-width: 46ch; }
+.s-setting-control { flex-shrink: 0; }
+
+.s-settings-group { display: flex; flex-direction: column; gap: 8px; padding: 14px 0 4px; }
+
+/* The subagent profile dialog: a flat list of labelled rows. */
+.s-profile-form { display: flex; flex-direction: column; }
+.s-profile-form .s-setting-row { padding: 8px 0; }
+.s-profile-prompt { padding: 10px 0; border-bottom: 1px solid var(--s-line-soft); }
+
+/* A section heading with an action on its right (档案 · 新建档案). */
+.s-settings-group-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+/* A list of things that each have one switch or one button. */
+.s-settings-list { display: flex; flex-direction: column; }
+.s-settings-list-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--s-line-soft);
+}
+.s-settings-list-row:last-child { border-bottom: 0; }
+.s-settings-list-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+/* Each swatch carries its own palette, so the dot really is that theme's accent. */
+.s-theme-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.s-theme-swatch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px 0 8px;
+  border: 1px solid var(--s-line);
+  border-radius: var(--r2);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+.s-theme-swatch:hover { border-color: var(--accent); }
+.s-theme-swatch[data-active="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }
+.s-theme-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--text) 20%, transparent);
+}
+.s-theme-name { font-family: var(--s-mono); font-size: 10.5px; color: var(--text-muted); }
+
+.s-tool-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.s-tool-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--s-line);
+  border-radius: var(--r2);
+  font-family: var(--s-mono);
+  font-size: 11.5px;
+  color: var(--s-ink-2);
+  cursor: pointer;
+}
+.s-tool-check:hover { border-color: var(--s-accent-line); color: var(--s-ink); }
+.s-tool-check input { accent-color: var(--s-accent); margin: 0; }
+
+/* ── directory picker ─────────────────────────────────────────────────── */
+
+.s-dir-bar { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
+.s-dir-input { font-family: var(--s-mono); font-size: 12px; }
+
+.s-dir-crumbs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1px;
+  margin-bottom: 8px;
+  font-size: 11.5px;
+  color: var(--s-ink-3);
+}
+.s-dir-crumb { display: inline-flex; align-items: center; gap: 1px; }
+.s-dir-crumb > button {
+  padding: 2px 5px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--s-ink-2);
+  font: inherit;
+  font-size: 11.5px;
+  font-family: var(--s-mono);
+  cursor: pointer;
+}
+.s-dir-crumb > button:hover { background: var(--s-hover); color: var(--s-ink); }
+.s-dir-sep { color: var(--s-ink-3); transform: rotate(0deg); }
+
+.s-dir-recent {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.s-dir-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--s-ink-3);
+  margin-right: 2px;
+}
+
+.s-dir-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: 42vh;
+  min-height: 120px;
+  overflow-y: auto;
+  padding: 2px 0;
+  border-top: 1px solid var(--s-line-soft);
+  border-bottom: 1px solid var(--s-line-soft);
+  outline: 0;
+}
+.s-dir-list:focus-visible { box-shadow: var(--s-focus); border-radius: var(--r2); }
+.s-dir-row-wrap { display: flex; align-items: center; gap: 2px; }
+.s-dir-row {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r1);
+  background: transparent;
+  color: var(--s-ink);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.s-dir-row:hover,
+.s-dir-row[data-active="true"] { background: var(--s-hover); }
+.s-dir-row > svg { flex-shrink: 0; color: var(--s-ink-3); }
+.s-dir-row > span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.s-dir-pick {
+  flex-shrink: 0;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--s-line);
+  border-radius: var(--r1);
+  background: var(--s-bg);
+  color: var(--s-ink-3);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.1s ease;
+}
+.s-dir-row-wrap:hover .s-dir-pick,
+.s-dir-pick:focus-visible { opacity: 1; }
+/* No hover on touch: the control has to be visible to be discoverable. */
+@media (hover: none) {
+  .s-dir-pick { opacity: 1; }
+}
+.s-dir-pick:hover { color: var(--s-accent); border-color: var(--s-accent-line); }
+
+.s-dir-create { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+.s-dir-create .s-input { flex: 1; }
+.s-dir-current {
+  flex: 1;
+  min-width: 0;
+  margin-right: auto;
+  font-family: var(--s-mono);
+  font-size: 11px;
+  color: var(--s-ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.s-dir-note { display: flex; align-items: center; gap: 8px; padding: 10px 8px; font-size: 12px; color: var(--s-ink-3); }
+.s-dir-error { color: var(--s-danger); }
+
+@media (max-width: 860px) {
+  .s-settings { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  .s-settings-nav { position: static; flex-direction: row; overflow-x: auto; }
+}

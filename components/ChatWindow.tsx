@@ -1617,7 +1617,7 @@ function ExtensionSizeIcon({ expanded }: { expanded: boolean }) {
   );
 }
 
-function ExtensionDialog({
+export function ExtensionDialog({
   request,
   waitingCount,
   onRespond,
@@ -1996,7 +1996,7 @@ function ExtensionDialog({
 
 type ExtensionCustomRequest = Extract<ExtensionUiRequest, { method: "custom" }>;
 
-function ExtensionCustomPanel({
+export function ExtensionCustomPanel({
   request,
   waitingCount,
   onInput,

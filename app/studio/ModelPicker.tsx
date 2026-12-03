@@ -1,107 +1,94 @@
 "use client";
 
-// The model and thinking-level control, used by both studio screens. A native
-// <select> would be unstyleable on Windows, so this is a small popover.
-import { useEffect, useRef, useState } from "react";
+// Model picker. A native <select> cannot be styled consistently on Windows, so this is a
+// popover on the shared primitive. The reasoning level is not here: it is a slider beside
+// the composer (chat/ThinkingSlider.tsx), where it is one gesture instead of two.
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDownIcon, SparkIcon } from "./ui/icons";
+import { Popover } from "./ui/overlay";
 import type { ModelRow } from "./use-models";
-
-const LEVEL_LABEL: Record<string, string> = {
-  off: "关闭思考",
-  minimal: "极少思考",
-  low: "轻度思考",
-  medium: "中等思考",
-  high: "深度思考",
-  xhigh: "极深思考",
-  max: "最大思考",
-};
 
 export function ModelPicker({
   rows,
   choice,
-  levels,
   onModel,
-  onLevel,
   disabled,
 }: {
   rows: ModelRow[];
-  choice: { provider: string; modelId: string; thinkingLevel: string } | null;
-  levels: string[];
+  choice: { provider: string; modelId: string } | null;
   onModel: (provider: string, modelId: string) => void;
-  onLevel: (level: string) => void;
   disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement | null>(null);
+  const [filter, setFilter] = useState("");
+  const anchor = useRef<HTMLButtonElement | null>(null);
 
+  const current = choice ? rows.find((row) => row.provider === choice.provider && row.id === choice.modelId) : undefined;
+  const name = current?.name ?? choice?.modelId ?? "选择模型";
+
+  const shown = useMemo(() => {
+    const text = filter.trim().toLowerCase();
+    if (text === "") return rows;
+    return rows.filter((row) => `${row.name} ${row.providerName} ${row.id}`.toLowerCase().includes(text));
+  }, [rows, filter]);
+
+  // A filter typed against one catalogue must not follow the picker to another, and the
+  // box that could clear it only exists while the list is long.
   useEffect(() => {
-    if (!open) return;
-    const close = (event: MouseEvent) => {
-      if (!box.current?.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, [open]);
-
-  const name = choice
-    ? rows.find((row) => row.provider === choice.provider && row.id === choice.modelId)?.name ?? choice.modelId
-    : "选择模型";
+    setFilter("");
+  }, [rows]);
 
   return (
-    <div className="st-picker" ref={box}>
+    <>
       <button
-        className="st-model"
-        onClick={() => setOpen((was) => !was)}
+        ref={anchor}
+        type="button"
+        className="s-chip-btn"
+        data-role="model"
+        onClick={() => setOpen((was) => {
+          if (!was) setFilter("");
+          return !was;
+        })}
         disabled={disabled || rows.length === 0}
         title={choice ? `${choice.provider} / ${choice.modelId}` : "选择模型"}
       >
+        <SparkIcon size={13} />
         <span>{name}</span>
-        <span className="st-dim">{choice ? LEVEL_LABEL[choice.thinkingLevel] ?? choice.thinkingLevel : ""}</span>
-        <span className="st-caret-sm">▾</span>
+        <ChevronDownIcon size={11} />
       </button>
 
-      {open && (
-        <div className="st-pop" role="dialog">
-          <div className="st-pop-title">模型</div>
-          <div className="st-pop-list">
-            {rows.map((row) => {
-              const active = choice?.provider === row.provider && choice?.modelId === row.id;
-              return (
-                <button
-                  key={`${row.provider}:${row.id}`}
-                  className={`st-pop-item${active ? " is-active" : ""}`}
-                  onClick={() => {
-                    onModel(row.provider, row.id);
-                    setOpen(false);
-                  }}
-                >
-                  <span className="st-pop-name">{row.name}</span>
-                  <span className="st-pop-sub">{row.providerName}</span>
-                </button>
-              );
-            })}
-          </div>
-          {levels.length > 0 && (
-            <>
-              <div className="st-pop-title">思考程度</div>
-              <div className="st-pop-list">
-                {levels.map((level) => (
-                  <button
-                    key={level}
-                    className={`st-pop-item${choice?.thinkingLevel === level ? " is-active" : ""}`}
-                    onClick={() => {
-                      onLevel(level);
-                      setOpen(false);
-                    }}
-                  >
-                    <span className="st-pop-name">{LEVEL_LABEL[level] ?? level}</span>
-                    <span className="st-pop-sub">{level}</span>
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-        </div>
-      )}
-    </div>
+      <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} align="end" side="top" width={300}>
+        {rows.length > 8 && (
+          <input
+            className="s-input"
+            style={{ marginBottom: 4 }}
+            autoFocus
+            value={filter}
+            placeholder="筛选模型"
+            onChange={(event) => setFilter(event.target.value)}
+          />
+        )}
+        <div className="s-menu-title">模型</div>
+        {shown.length === 0 && <div className="s-empty">没有匹配的模型</div>}
+        {shown.map((row) => {
+          const active = choice?.provider === row.provider && choice?.modelId === row.id;
+          return (
+            <button
+              key={`${row.provider}:${row.id}`}
+              type="button"
+              className="s-menu-item"
+              style={active ? { background: "var(--s-accent-soft)", color: "var(--s-accent)" } : undefined}
+              onClick={() => {
+                onModel(row.provider, row.id);
+                setOpen(false);
+              }}
+            >
+              <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis" }}>{row.name}</span>
+              <span className="s-menu-key">{row.providerName}</span>
+            </button>
+          );
+        })}
+      </Popover>
+    </>
   );
 }
