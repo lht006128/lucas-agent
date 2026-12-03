@@ -55,6 +55,8 @@ app/studio/
   chat/BranchPicker.tsx   the forks on the path to the shown leaf, and switching to another one
   chat/ContextMeter.tsx   the header's context-window bar and the session's numbers
   chat/ThinkingSlider.tsx the reasoning-level slider beside the composer (drag, click, ←/→)
+  chat/ReviewLevelPicker.tsx  the review-level chip: per-project low/mid/max through
+                          /api/review-level, menu floating above the composer
   chat/SubagentCompanion.tsx  the header chip: hover lists this session's subagent runs
   panel/SubagentTranscript.tsx one run's transcript for the side panel (thinking, tools, images)
   panel/RightPanel.tsx    files (tree, the old screen's FileViewer: image/HTML/Word/PDF/
@@ -246,10 +248,25 @@ half-finished copy is removed so the next launch retries).
   for the "open full transcript" control. Written files are listed under the last reply
   via `TurnWrittenFiles` + `extractTurnWrittenFiles`, and markdown links/attachments
   open through `RightPanel`'s `openFileRequest` prop instead of a new tab.
-- **The auto verifiers are ordinary child sessions**: `lib/subagent-extension.ts` sends
-  `review` after a turn's first edit and `audit` at run end (no `max_turns`); the studio
-  only labels them 自动复查 / 结束审计 — in the Agents list and the header chip, never
-  as a sidebar row. Do not change those profiles or the seeding rule.
+- **The auto verifiers are ordinary child sessions, and only `max` fires them**: at the
+  default level `lib/subagent-extension.ts` sends `review` after a turn's first edit and
+  `audit` at run end (no `max_turns`); the studio only labels them 自动复查 / 结束审计 —
+  in the Agents list and the header chip, never as a sidebar row. Do not change those
+  profiles or the seeding rule.
+- **The review level is per project, and below `max` the harness dispatches nothing**
+  (`lib/review-level-shared.ts` for the vocabulary, `lib/review-level.ts` for the store,
+  `app/api/review-level/route.ts` for `GET/PUT ?cwd=`). `mid` and `low` instead add a
+  guideline to the system prompt in `before_agent_start`, telling the model it owns the
+  decision and may call `Agent` with `subagent_type: "review"` / `"audit"` itself — so a
+  session at those levels can legitimately show no verifier at all. Two things this
+  arrangement depends on: the guideline is appended whenever at least one of the two
+  profiles is available (the unavailable one's sentence is simply left out, so a project
+  with only `review` gets a review hint and no audit hint), and `max` must stay the
+  default for a project that never chose a level. The chip is
+  `chat/ReviewLevelPicker.tsx`. State lives in
+  `<agent dir>/pi-web-review-levels.json`, keyed by `projectIdentityKey`; a corrupt file
+  is read as "no overrides" but refuses to be overwritten, because writing an empty state
+  over it would erase every project's choice.
 - **Settings › 供应商 has two lists, and they write to different places**
   (`settings/builtin-providers.tsx`, `settings/providers.tsx`). The built-in list is the
   providers pi ships (`/api/auth/providers`); only their credential is stored, through

@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Menu, useToast } from "../ui/overlay";
 import {
+  DEFAULT_REVIEW_LEVEL,
   REVIEW_LEVEL_CHIP,
   REVIEW_LEVEL_HINT,
   REVIEW_LEVEL_SHORT,
@@ -50,11 +51,11 @@ export function ReviewLevelPicker({ cwd, disabled }: { cwd: string; disabled?: b
         // A refused read (a project outside the allowed roots) must not leave the chip
         // permanently disabled: fall back to the shipped default and remember that it is
         // only a guess, so choosing it still writes.
-        setLevel(REVIEW_LEVELS.find((option) => option === body.level) ?? "max");
+        setLevel(REVIEW_LEVELS.find((option) => option === body.level) ?? DEFAULT_REVIEW_LEVEL);
         setGuessed(!res.ok);
       } catch {
         if (cancelled) return;
-        setLevel("max");
+        setLevel(DEFAULT_REVIEW_LEVEL);
         setGuessed(true);
       }
     })();
