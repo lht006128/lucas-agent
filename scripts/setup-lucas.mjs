@@ -3,14 +3,17 @@
  * LUCAS 定制版安装脚本
  *
  * 把 pi 的「用户级」配置装到 agent 目录（默认 ~/.pi/agent）：
- *   APPEND_SYSTEM.md   全局追加规则（五阶段流程等）
- *   agents/review.md   自动复查用的 review profile（缺了它自动复查会静默失效）
- *   agents/audit.md    一轮结束后的全量复查 profile
- *   settings.json      合并 defaultTools（只补齐，不改写）
+ *   APPEND_SYSTEM.md       全局追加规则（五阶段流程等）
+ *   agents/review.md       自动复查用的 review profile（缺了它自动复查会静默失效）
+ *   agents/audit.md        一轮结束后的全量复查 profile
+ *   agents/settings.json   builtInEnabled / maxConcurrent（缺了 pi 认为内置子代理被关掉，
+ *                          review 和 audit 都不派，Agent 工具也不出现）
+ *   settings.json          合并 defaultTools（只补齐，不改写）
  *
  * 安装到：PI_CODING_AGENT_DIR / LUCAS_AGENT_DIR（没设就是 ~/.pi/agent）。
- * 桌面客户端（lucas-agent）不需要跑这个脚本：它启动时自动播种到 app 自己的
- * runtime/agent。这里只用于想把同一套配置装进已有 agent 目录的场景。
+ * 桌面客户端（lucas-agent）不需要跑这个脚本：它启动时自动播种到自己的 agent 目录
+ * （源码跑是 <app>/runtime/agent，安装版是 %APPDATA%\LUCAS\agent）。这里只用于
+ * 想把同一套配置装进已有 agent 目录的场景。
  *
  * 用法：
  *   node scripts/setup-lucas.mjs           安装 / 更新
@@ -38,8 +41,9 @@ const dryRun = process.argv.slice(2).includes("--dry-run");
 // Same rule the app uses for the two override variables, imported rather than
 // copied: a second copy would drift, and drifting means these files land
 // somewhere the app never reads. The *default* differs on purpose — the app seeds
-// its own runtime/agent itself, while this script exists for a pi agent directory,
-// which is ~/.pi/agent unless one of the variables says otherwise.
+// its own agent directory itself (see lib/agent-dir.mjs), while this script exists
+// for a pi agent directory, which is ~/.pi/agent unless one of the variables says
+// otherwise.
 const configured = !ownsAgentDir();
 const agentDir = configured ? runtimeAgentDir() : join(homedir(), ".pi", "agent");
 
@@ -86,6 +90,31 @@ function readJson(path, label, { allowEmpty = false } = {}) {
 function installFile(rel, target) {
   try {
     installFileUnsafe(rel, target);
+  } catch (error) {
+    failed.push(`${rel}：写入失败（${error.message}），原文件未动`);
+  }
+}
+
+/**
+ * `agents/settings.json` holds the subagent switch. A file that exists is the
+ * operator's — `builtInEnabled: false` in it is a decision, not a missing default.
+ */
+function installSubagentSwitch(target) {
+  const rel = join("agents", "settings.json");
+  if (existsSync(target)) {
+    skipped.push(`${rel}：已存在，未改动`);
+    return;
+  }
+  try {
+    if (!dryRun) {
+      mkdirSync(dirname(target), { recursive: true });
+      // The agent dir holds credentials and this file decides what may run: private, as
+      // pi-web writes it.
+      writeFileSync(target, `${JSON.stringify({ version: 1, builtInEnabled: true, maxConcurrent: 10 }, null, 2)}\n`, {
+        mode: 0o600,
+      });
+    }
+    done.push(`${rel}：${dryRun ? "将新建" : "已新建"}（打开子 agent，复查/审计才可用）`);
   } catch (error) {
     failed.push(`${rel}：写入失败（${error.message}），原文件未动`);
   }
@@ -272,6 +301,10 @@ console.log(`  安装到: ${agentDir}\n`);
 installFile("APPEND_SYSTEM.md", join(agentDir, "APPEND_SYSTEM.md"));
 installFile(join("agents", "review.md"), join(agentDir, "agents", "review.md"));
 installFile(join("agents", "audit.md"), join(agentDir, "agents", "audit.md"));
+// The profiles above are only offered when pi's subagent switch is on; without this
+// file the automatic review/audit loop never fires. `lib/lucas-runtime.ts` seeds the
+// same file for the desktop app — this is the same rule outside the app.
+installSubagentSwitch(join(agentDir, "agents", "settings.json"));
 await mergeSettings(join(agentDir, "settings.json"));
 
 for (const line of done) console.log(`  ✓ ${line}`);
@@ -293,10 +326,10 @@ if (failed.length > 0) {
 }
 
 // Said on every run that installed into an unconfigured directory, including a
-// second run with nothing to do: the desktop client forces PI_CODING_AGENT_DIR to
-// its own runtime/agent and never reads this one, so silence here would let the
+// second run with nothing to do: the desktop client points PI_CODING_AGENT_DIR at
+// its own agent directory and never reads this one, so silence here would let the
 // operator believe it is in effect.
 if (!configured && failed.length === 0) {
-  console.log(`\n注意：${dryRun ? "将装到" : "已装到"} ${agentDir}，而桌面客户端默认读自己的 runtime/agent。`);
+  console.log(`\n注意：${dryRun ? "将装到" : "已装到"} ${agentDir}，而桌面客户端默认读自己的 agent 目录（安装版是 %APPDATA%\\LUCAS\\agent）。`);
   console.log("要让客户端用这份配置：启动前设 PI_CODING_AGENT_DIR 指向同一个目录。");
 }

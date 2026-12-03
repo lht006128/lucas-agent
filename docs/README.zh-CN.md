@@ -117,7 +117,7 @@ npx @agegr/pi-web@latest
 
 ## 注意事项
 
-- **智能体数据**：Pi Web 默认读取 `~/.pi/agent` 下的 pi 数据，包括 `sessions/<编码后的工作目录>/<时间戳>_<uuid>.jsonl` 中的会话文件。可通过 `PI_CODING_AGENT_DIR` 指定其他 pi agent 目录。
+- **智能体数据**：pi 的所有数据（会话、`settings.json`、凭据、`APPEND_SYSTEM.md`、`agents/*.md`）都从同一个 agent 目录读取。这个构建里：源码运行是 `<repo>/runtime/agent`，安装版是 `%APPDATA%\LUCAS\agent`（安装目录升级时会被整体替换，数据放那里会丢）。会话文件在 `sessions/<编码后的工作目录>/<时间戳>_<uuid>.jsonl`。优先级：`PI_CODING_AGENT_DIR` > `LUCAS_AGENT_DIR` > `<LUCAS_DATA_DIR>/agent` > `<app>/runtime/agent`（`LUCAS_DATA_DIR` 是数据根，agent 目录在其下）。前两个写下的 `~`、`file://`、Git-Bash/WSL 的 `/c/...` 会先展开成真实路径再用；目录建不出来时会退回本应用自己的目录并在日志里说明。前两个不播种，但正好指向本次运行自己的目录时照常播种。
 - **文件系统访问**：Pi Web 必须能读取智能体数据目录及会话记录中的工作目录。与现有 pi 会话共用数据时，请让 Pi Web 运行在与 pi 相同的文件系统环境中。
 - **共享配置**：模型面板使用 pi 的模型、设置和凭据存储，因此两种界面都能看到相关更改。已打开的会话要再次选择该模型，才会应用保存后的模型修改。
 - **文件访问边界**：文件浏览器仅能访问在 Pi Web 中选择过的工作目录，以及它已识别的项目或会话根目录；它不是通用的文件系统浏览器。

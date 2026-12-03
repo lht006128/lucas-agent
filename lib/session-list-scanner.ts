@@ -705,9 +705,13 @@ export async function listSessionsIncremental(
 			results[resultIndex] = cached.info;
 			continue;
 		}
-		if (deferDetails) {
+		if (deferDetails && !cached) {
 			// Header and stat only: a later normal listing fills in the transcript
-			// details, so a first paint does not wait on parsing every file.
+			// details, so a first paint does not wait on parsing every file. Only a
+			// file the index has never seen has no details to reuse; a *changed*
+			// one (a rename appends `session_info`) has them, and deferring it
+			// would serve a blank row - `name` and `firstMessage` empty, which the
+			// sidebar renders as "new session" right after the user renamed it.
 			deferred.push({ filePath, fp, resultIndex });
 			continue;
 		}

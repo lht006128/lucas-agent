@@ -3,11 +3,15 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// A LUCAS build keeps everything it needs inside its own folder: settings, the
-// `review` / `audit` profiles, and the sessions it produces. pi reads all of that
-// from one directory (`getAgentDir()`), so pointing `PI_CODING_AGENT_DIR` at
-// `<app>/runtime/agent` is the whole mechanism — no install step, no copies into
-// `~/.pi/agent`, and uninstalling is deleting the folder.
+// A LUCAS build keeps its own data in one directory: settings, the `review` /
+// `audit` profiles, and the sessions it produces. pi reads all of that from one
+// directory (`getAgentDir()`), so pointing `PI_CODING_AGENT_DIR` at it is the whole
+// mechanism — no install step, no copies into `~/.pi/agent`.
+//
+// Which directory depends on how the build runs. A source checkout uses
+// `<app>/runtime/agent`; the installed desktop client uses `<userData>/agent`
+// (`%APPDATA%\LUCAS\agent` on Windows), because an install replaces `resources/app`
+// wholesale and data written there would not survive an upgrade.
 //
 // An explicit `PI_CODING_AGENT_DIR` or `LUCAS_AGENT_DIR` always wins. Docker
 // mounts one, the e2e suites point one at a fixture, and a user who set one has
@@ -47,11 +51,40 @@ import { defaultRuntimeAgentDir, normalizeAgentDir, ownsAgentDir, runtimeAgentDi
 const SEEDED_FILES = ["APPEND_SYSTEM.md", join("agents", "review.md"), join("agents", "audit.md")];
 
 /**
+ * `agents/settings.json` is what makes the shipped profiles reachable: without it
+ * `builtInEnabled` reads false and pi never offers the `Agent` tool, so a directory
+ * with `review.md` and `audit.md` in it still cannot use them — the review loop the
+ * profiles exist for would be dead on arrival.
+ *
+ * It is written whenever it is missing, so an upgraded directory gets it too. Turning
+ * the feature off is `builtInEnabled: false` in that file (Settings › 子 Agent writes
+ * exactly that); a deleted file is treated as "never set up", because an install that
+ * silently lost the review loop is the worse outcome.
+ */
+const SEEDED_SUBAGENT_SETTINGS = { version: 1, builtInEnabled: true, maxConcurrent: 10 } as const;
+
+/**
  * Credentials and the model catalogue are the two things a fresh directory cannot
  * invent: without them every prompt fails with 401 and the model picker is empty.
  * They are copied from a previous pi install when one exists, never overwritten.
+ *
+ * `models.json` is the one that matters most: pi reads a provider's api key from
+ * there, and `auth.json` only covers the providers that use the auth file.
  */
-const SEEDED_FROM_HOME = ["auth.json", "models-store.json"];
+const SEEDED_FROM_HOME = ["auth.json", "models-store.json", "models.json"];
+
+function sameDir(a: string, b: string): boolean {
+  // `resolve` settles the forms a user actually writes — `runtime/agent` (relative to
+  // the app root), `./runtime/agent/`, `C:/x` vs `c:\x` — because comparing the raw
+  // strings would miss every one of them and silently skip seeding.
+  try {
+    const left = resolve(a);
+    const right = resolve(b);
+    return process.platform === "win32" ? left.toLowerCase() === right.toLowerCase() : left === right;
+  } catch {
+    return a === b;
+  }
+}
 
 function seedCredentials(agentDir: string, env: NodeJS.ProcessEnv = process.env): string[] {
   // `LUCAS_LEGACY_AGENT_DIR` exists for a pi install kept somewhere else, and for the
@@ -59,7 +92,7 @@ function seedCredentials(agentDir: string, env: NodeJS.ProcessEnv = process.env)
   const legacy = env.LUCAS_LEGACY_AGENT_DIR?.trim()
     ? normalizeAgentDir(env.LUCAS_LEGACY_AGENT_DIR)
     : join(homedir(), ".pi", "agent");
-  if (resolve(legacy) === resolve(agentDir)) return [];
+  if (sameDir(legacy, agentDir)) return [];
   const written: string[] = [];
   for (const name of SEEDED_FROM_HOME) {
     const source = join(legacy, name);
@@ -84,12 +117,49 @@ function seedCredentials(agentDir: string, env: NodeJS.ProcessEnv = process.env)
  * `settings.json` is written rather than copied: `defaultTools` needs the platform
  * rules (Windows has no usable `bash` — it needs WSL) and pi treats a plain name
  * as a replacement for its whole default set, so the entries are `+name` deltas.
+ *
+ * The default model travels with it. A directory without one falls back to whatever
+ * the catalogue offers first, which is usually a provider nobody has a key for —
+ * every prompt then fails with 401.
  */
-export function seedSettings(platform: NodeJS.Platform = process.platform): { defaultTools: string[] } {
+export function seedSettings(
+  platform: NodeJS.Platform = process.platform,
+  legacy: { defaultProvider?: string; defaultModel?: string; defaultThinkingLevel?: string } = {},
+): { defaultTools: string[]; defaultProvider?: string; defaultModel?: string; defaultThinkingLevel?: string } {
   const tools = platform === "win32"
     ? ["-bash", "+powershell", "+grep", "+find", "+ls"]
     : ["+grep", "+find", "+ls"];
-  return { defaultTools: tools };
+  return {
+    defaultTools: tools,
+    ...(legacy.defaultProvider ? { defaultProvider: legacy.defaultProvider } : {}),
+    ...(legacy.defaultModel ? { defaultModel: legacy.defaultModel } : {}),
+    ...(legacy.defaultThinkingLevel ? { defaultThinkingLevel: legacy.defaultThinkingLevel } : {}),
+  };
+}
+
+/** The model choice of a previous pi install, so a seeded directory starts usable. */
+function legacyModelChoice(
+  agentDir: string,
+  env: NodeJS.ProcessEnv = process.env,
+): { defaultProvider?: string; defaultModel?: string; defaultThinkingLevel?: string } {
+  // The same "previous install" `seedCredentials` reads: a credential copied from an
+  // override directory must not be paired with a model chosen in the default one.
+  const legacy = env.LUCAS_LEGACY_AGENT_DIR?.trim()
+    ? normalizeAgentDir(env.LUCAS_LEGACY_AGENT_DIR)
+    : join(homedir(), ".pi", "agent");
+  if (sameDir(legacy, agentDir)) return {};
+  const path = join(legacy, "settings.json");
+  if (!existsSync(path)) return {};
+  try {
+    const parsed = JSON.parse(readFileSync(path, "utf8").replace(/^\uFEFF/, "")) as Record<string, unknown>;
+    return {
+      defaultProvider: typeof parsed.defaultProvider === "string" ? parsed.defaultProvider : undefined,
+      defaultModel: typeof parsed.defaultModel === "string" ? parsed.defaultModel : undefined,
+      defaultThinkingLevel: typeof parsed.defaultThinkingLevel === "string" ? parsed.defaultThinkingLevel : undefined,
+    };
+  } catch {
+    return {};
+  }
 }
 
 function seed(agentDir: string, platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env): string[] {
@@ -109,9 +179,16 @@ function seed(agentDir: string, platform: NodeJS.Platform = process.platform, en
     writeFileSync(target, readFileSync(source));
     written.push(relative);
   }
+  const subagentSettings = join(agentDir, "agents", "settings.json");
+  if (!existsSync(subagentSettings)) {
+    mkdirSync(dirname(subagentSettings), { recursive: true });
+    // Private, like every other writer of this file: it decides which subagents may run.
+    writeFileSync(subagentSettings, `${JSON.stringify(SEEDED_SUBAGENT_SETTINGS, null, 2)}\n`, { mode: 0o600 });
+    written.push(join("agents", "settings.json"));
+  }
   const settings = join(agentDir, "settings.json");
   if (!existsSync(settings)) {
-    writeFileSync(settings, `${JSON.stringify(seedSettings(platform), null, 2)}\n`);
+    writeFileSync(settings, `${JSON.stringify(seedSettings(platform, legacyModelChoice(agentDir, env)), null, 2)}\n`);
     written.push("settings.json");
   } else {
     // An existing file is merged only where it would otherwise break: see
@@ -141,9 +218,13 @@ function seed(agentDir: string, platform: NodeJS.Platform = process.platform, en
 }
 
 /** Seed one directory, whether or not the app owns it. Exported for tests. */
-export function seedRuntimeAgentDir(agentDir: string, platform: NodeJS.Platform = process.platform): string[] {
+export function seedRuntimeAgentDir(
+  agentDir: string,
+  platform: NodeJS.Platform = process.platform,
+  env: NodeJS.ProcessEnv = process.env,
+): string[] {
   mkdirSync(agentDir, { recursive: true });
-  return seed(agentDir, platform);
+  return seed(agentDir, platform, env);
 }
 
 /**
@@ -163,7 +244,7 @@ export function ensureRuntimeAgentDir(env: NodeJS.ProcessEnv = process.env): str
   // Seed the app's own directory whether or not a caller configured something: a
   // configured path that turns out unusable falls back here, and that fallback is
   // still this build's directory, so it needs the profiles and rules too.
-  const shouldSeed = (dir: string) => ownsDirectory || dir === appDir;
+  const shouldSeed = (dir: string) => ownsDirectory || sameDir(dir, appDir);
 
   /** Create the directory (and seed it when it is ours); false when that fails. */
   const prepare = (dir: string): boolean => {

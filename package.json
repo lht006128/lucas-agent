@@ -48,7 +48,8 @@
     "start:lan": "next start -H 0.0.0.0 -p 30141",
     "lint": "eslint .",
     "setup:lucas": "node scripts/setup-lucas.mjs",
-    "check:studio": "node scripts/check-studio.mjs",
+    "check:studio": "node scripts/check-studio.mjs && node scripts/check-studio-interactions.mjs",
+    "check:desktop": "node scripts/check-desktop.mjs",
     "desktop": "electron .",
     "desktop:dev": "electron . --dev",
     "desktop:build": "next build --webpack && electron .",
@@ -81,8 +82,6 @@
     "web-push": "^3.6.7"
   },
   "devDependencies": {
-    "electron": "^39.0.0",
-    "electron-builder": "^25.1.8",
     "@tailwindcss/postcss": "^4.2.2",
     "@types/js-yaml": "^4.0.9",
     "@types/mdast": "^4.0.4",
@@ -94,6 +93,8 @@
     "@types/semver": "7.8.0",
     "@types/web-push": "^3.6.4",
     "ansi_up": "^6.0.6",
+    "electron": "^39.0.0",
+    "electron-builder": "^25.1.8",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "jiti": "^2.7.0",
