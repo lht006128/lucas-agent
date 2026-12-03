@@ -41,6 +41,7 @@ import { extensionUiTheme } from "./extension-ui-theme";
 import { createHeadlessCustomUiTui, DEFAULT_CUSTOM_UI_COLUMNS, type HeadlessCustomUiTui } from "./custom-ui-terminal";
 import {
   createSubagentExtension,
+  preferBuiltinWebAccessExtension,
   preferPiWebSubagentExtension,
 } from "./subagent-extension";
 import { createTodoExtension, preferPiWebTodoExtension } from "./todo-extension";
@@ -66,6 +67,8 @@ import { resolveShellTools } from "./powershell-settings";
 import { CHAT_ONLY_RESOURCE_LOADER_OPTIONS, contextFilesSystemPrompt } from "./chat-only";
 import { createExactSystemPromptExtension } from "./exact-system-prompt";
 import { createPiWebBuiltinExtensions, createSubagentCodemodeExtension, createSubagentMcpExtensions } from "./builtin-extensions";
+import { createBuiltinWebAccessExtension } from "./builtin-web-access";
+import { readReviewLevel } from "./review-level";
 import type { McpHost } from "./mcp-host";
 import type { DebugMcpHost, DebugSessionLifecycle, DebugWrapperSnapshot } from "./debug-types";
 import { mcpPromptPreparation, type McpCommandCandidate } from "./mcp-command";
@@ -3641,6 +3644,8 @@ export async function startRpcSession(
     const builtins = subagentResources || chatOnly || sideChatTools
       ? undefined
       : await createPiWebBuiltinExtensions({ agentDir });
+    // The web-access extension is built into this app, never a removable package.
+    const webAccess = !subagentResources && !chatOnly ? await createBuiltinWebAccessExtension() : null;
     const subagentCodemode = subagentResources?.codemode
       ? await createSubagentCodemodeExtension({
           agentDir,
@@ -3704,6 +3709,7 @@ export async function startRpcSession(
             extensionFactories: [
               llamaCppExtension,
               ...(builtins?.extensions ?? []),
+              ...(webAccess ? [webAccess] : []),
               createReadOnlyMcpPolicyExtension(),
               createProjectCommandBashExtension({
                 cwd: sessionCwd,
@@ -3714,12 +3720,13 @@ export async function startRpcSession(
                 SUBAGENT_CONTROLLER.extensionRuntime,
                 () => listSubagentProfiles(sessionCwd),
                 isBuiltInSubagentsEnabled,
+                () => readReviewLevel(sessionCwd),
               ),
               createTodoExtension(),
             ],
-            extensionsOverride: (base) => preferUserPowerShellExtension(
+            extensionsOverride: (base) => preferBuiltinWebAccessExtension(preferUserPowerShellExtension(
               preferUserBashExtension(preferPiWebTodoExtension(preferPiWebSubagentExtension(base))),
-            ),
+            ), webAccess !== null),
           },
       ...(trustReloadOptions ? { resourceLoaderReloadOptions: trustReloadOptions } : {}),
     });

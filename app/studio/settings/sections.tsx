@@ -10,6 +10,14 @@ import { ProfileEditor, type SubagentProfile } from "./profile-editor";
 import { TrustRow, useProjectTrust } from "./trust-row";
 import { McpAddForm } from "./mcp-add";
 
+// `pi-web-access` is shipped with the app, not installed through /api/plugins,
+// so it is shown separately and has no remove/disable controls. The name is
+// duplicated from lib/builtin-web-access.ts on purpose: that module imports Node
+// modules and cannot be pulled into the client bundle.
+const BUILTIN_PLUGINS: { name: string; description: string }[] = [
+  { name: "pi-web-access", description: "网页搜索、抓取、GitHub 仓库、PDF 与视频读取" },
+];
+
 export function useProjectCwd(): string {
   const [cwd, setCwd] = useState("");
   const { rows } = useSessions();
@@ -422,6 +430,25 @@ export function PluginsSection() {
       {data !== null && data.projectResourcesLoaded !== false && packages.length === 0 && (
         <p className="s-hint">没有安装插件。</p>
       )}
+
+      <div className="s-settings-group">
+        <div className="s-settings-group-head">
+          <div className="s-label">内置插件</div>
+          <span className="s-hint">随安装包提供，不可删除或禁用</span>
+        </div>
+        {BUILTIN_PLUGINS.map((plugin) => (
+          <div key={plugin.name} className="s-settings-list-row" data-role="builtin-plugin-row">
+            <div className="s-setting-text">
+              <div className="s-label">
+                {plugin.name}
+                <span className="s-hint"> · 内置</span>
+              </div>
+              <div className="s-hint">{plugin.description}</div>
+            </div>
+            <span className="s-hint">始终启用</span>
+          </div>
+        ))}
+      </div>
 
       <div className="s-settings-list">
         {packages.map((plugin) => (

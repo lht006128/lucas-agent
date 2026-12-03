@@ -855,19 +855,44 @@ html.dark {
 .s-recent-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .s-recent-proj { flex-shrink: 0; font-family: var(--s-mono); font-size: 10.5px; color: var(--s-ink-3); }
 
-/* ── reasoning level: a slider, not a menu entry ────────────────────── */
-.s-think {
+/* ── reasoning level: a chip that floats the slider above the composer ─── */
+.s-think-chip {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 4px;
   height: 26px;
-  padding: 0 8px 0 6px;
-  border-radius: var(--r2);
+  padding: 0 9px;
+  border-radius: 99px;
+  border: 1px solid var(--s-line);
+  background: var(--s-bg);
   color: var(--s-ink-2);
-  transition: background 0.14s ease;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
-.s-think:hover { background: var(--s-hover); }
-.s-think[data-dragging="true"] { background: var(--s-accent-soft); }
+.s-think-chip:hover { background: var(--s-hover); color: var(--s-ink); }
+.s-think-chip[data-open="true"], .s-think-chip:focus-visible {
+  border-color: var(--s-accent);
+  color: var(--s-accent);
+}
+.s-think-chip:disabled { opacity: 0.45; cursor: default; }
+.s-think-chip-icon { font-size: 13px; line-height: 1; }
+
+.s-think-pop { padding: 8px 10px 6px; }
+.s-think-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--s-ink-2);
+  margin-bottom: 4px;
+}
+.s-think { display: flex; align-items: center; gap: 10px; padding: 2px 0; }
+.s-think:hover { background: transparent; }
+.s-think[data-dragging="true"] { background: transparent; }
 .s-think[data-disabled="true"] { opacity: 0.45; }
 
 .s-think-label {
@@ -882,7 +907,7 @@ html.dark {
 /* The track is the whole hit area, so the stops are easy to hit with a mouse. */
 .s-think-track {
   position: relative;
-  width: 96px;
+  flex: 1;
   height: 22px;
   display: flex;
   align-items: center;

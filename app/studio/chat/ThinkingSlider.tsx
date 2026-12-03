@@ -1,12 +1,12 @@
 "use client";
 
-// The reasoning-level control: a horizontal track with one stop per level, dragged or
-// clicked, with the level's name beside it. It replaces a menu entry because the level is
-// something people change often and mid-sentence, and a two-level choice buried in a
-// popover is a choice nobody makes.
+// The reasoning-level control. Default state is a small chip showing the current
+// level; clicking it floats the slider *above* the composer so it costs no room in
+// the bar. The drag/keyboard path is unchanged — only where the track is drawn.
 //
 // Keyboard is a first-class path: ←/→ step one level, Home/End jump to the ends.
 import { useCallback, useRef, useState } from "react";
+import { Popover } from "../ui/overlay";
 
 const LEVEL_LABEL: Record<string, string> = {
   off: "关闭",
@@ -35,7 +35,9 @@ export function ThinkingSlider({
   onChange: (level: string) => void;
   disabled?: boolean;
 }) {
+  const anchor = useRef<HTMLButtonElement | null>(null);
   const track = useRef<HTMLDivElement | null>(null);
+  const [open, setOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   // The value the parent last took: during a drag the prop lags one render behind, and
   // without this every move across the same stop would send another write.
@@ -64,10 +66,11 @@ export function ThinkingSlider({
   if (levels.length < 2) return null;
 
   const position = index < 0 ? null : last === 0 ? 0 : index / last;
+  const label = index < 0 ? "默认" : levelLabel(levels[index] ?? "");
 
-  return (
+  const slider = (
     <div className="s-think" data-disabled={disabled ? "true" : undefined} data-dragging={dragging ? "true" : undefined}>
-      <span className="s-think-label">{index < 0 ? "默认" : levelLabel(levels[index] ?? "")}</span>
+      <span className="s-think-label">{label}</span>
       <div
         ref={track}
         className="s-think-track"
@@ -77,7 +80,7 @@ export function ThinkingSlider({
         aria-valuemin={0}
         aria-valuemax={last}
         aria-valuenow={index < 0 ? undefined : index}
-        aria-valuetext={index < 0 ? "默认" : levelLabel(levels[index] ?? "")}
+        aria-valuetext={label}
         aria-disabled={disabled ? true : undefined}
         onPointerDown={(event) => {
           // Left button only: a right click opens the context menu, it does not set a level.
@@ -141,5 +144,40 @@ export function ThinkingSlider({
         {position !== null && <span className="s-think-knob" style={{ left: `${position * 100}%` }} aria-hidden />}
       </div>
     </div>
+  );
+
+  return (
+    <>
+      <button
+        ref={anchor}
+        type="button"
+        className="s-think-chip"
+        data-role="thinking-chip"
+        data-open={open ? "true" : undefined}
+        disabled={disabled}
+        title="点击调整思考程度"
+        aria-label={`思考程度：${label}`}
+        aria-expanded={open}
+        onClick={() => setOpen((was) => !was)}
+      >
+        <span className="s-think-chip-icon" aria-hidden>◐</span>
+        {label}
+      </button>
+      <Popover
+        anchor={anchor}
+        open={open}
+        onClose={() => setOpen(false)}
+        side="top"
+        align="end"
+        className="s-think-pop"
+        width={190}
+      >
+        <div className="s-think-pop-head">
+          <span>思考程度</span>
+          <span className="s-hint">{label}</span>
+        </div>
+        {slider}
+      </Popover>
+    </>
   );
 }
