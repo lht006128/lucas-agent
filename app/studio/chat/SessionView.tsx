@@ -29,6 +29,7 @@ import { subagentReportText } from "./subagent-report";
 import { SubagentCompanion } from "./SubagentCompanion";
 import { ModelPicker } from "../ModelPicker";
 import { ThinkingSlider } from "./ThinkingSlider";
+import { ReviewLevelPicker } from "./ReviewLevelPicker";
 import { ToolCallRow } from "./ToolCall";
 import { RightPanel } from "../panel/RightPanel";
 import { BranchPicker } from "./BranchPicker";
@@ -1021,6 +1022,7 @@ export function SessionView({ session, initialName }: { session: SessionInfo; in
                 onChange={(level) => void handleThinkingLevelChange(level as never)}
                 disabled={busy}
               />
+              <ReviewLevelPicker cwd={session.cwd} disabled={busy} />
               <ModelPicker
                 rows={(modelList ?? []) as { id: string; name: string; provider: string; providerName: string }[]}
                 choice={choice}

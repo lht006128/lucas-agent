@@ -173,6 +173,8 @@ export interface SubagentExtensionRuntime {
 
 export type SubagentProfileProvider = () => readonly SubagentProfile[];
 export type SubagentEnabledProvider = () => boolean;
+/** What the operator chose for this project; `max` when absent. */
+export type ReviewLevelProvider = () => "low" | "mid" | "max";
 
 function agentTypeDescription(profiles: readonly SubagentProfile[]): string {
   const available = profiles.filter((profile) => profile.enabled);
@@ -276,6 +278,7 @@ export function createSubagentExtension(
   runtime: SubagentExtensionRuntime,
   getProfiles: SubagentProfileProvider,
   isEnabled: SubagentEnabledProvider = () => true,
+  getReviewLevel: ReviewLevelProvider = () => "max",
 ): InlineExtension {
   return {
     name: HOST_SUBAGENT_EXTENSION_NAME,
@@ -555,14 +558,22 @@ export function createSubagentExtension(
           if (!changedThisRun.includes(file) && changedThisRun.length < AUDIT_MAX_FILES) changedThisRun.push(file);
         }
         if (reviewedThisTurn || dispatchedThisTurn || !isEnabled()) return;
+        // `low` never dispatches a per-edit review. `mid` still dispatches one but hands
+        // the decision to the child: it may answer OK at once when the edit is trivial.
+        // `max` keeps the forced review exactly as shipped.
+        const level = getReviewLevel();
+        if (level === "low") return;
         const review = getProfiles().find((profile) => profile.name === AUTO_REVIEW_PROFILE && profile.enabled);
         if (!review) return;
         reviewedThisTurn = true;
+        const optional = level === "mid"
+          ? " This verification is advisory: judge whether this particular change is worth reviewing at all; for a trivial change, reply OK immediately without reading further."
+          : "";
         void runtime.start({
           parentContext: ctx,
           parentToolCallId: event.toolCallId,
           profile: AUTO_REVIEW_PROFILE,
-          task: `Review the change just made to ${inCwd.join(", ")}. Read it, then judge only that change: does it do what it claims, are its call sites and error paths handled, do the boundaries hold, and do the project's own checks still pass when a command is available? Reply OK when there is nothing worth reporting.`,
+          task: `Review the change just made to ${inCwd.join(", ")}. Read it, then judge only that change: does it do what it claims, are its call sites and error paths handled, do the boundaries hold, and do the project's own checks still pass when a command is available? Reply OK when there is nothing worth reporting.${optional}`,
           description: `Review ${inCwd[0]}`,
           runInBackground: true,
         })
@@ -642,18 +653,28 @@ export function createSubagentExtension(
         runEndedBadly = false;
         if (!isEnabled() || event?.aborted || bad) return;
         if (files.length === 0) return;
+        // `low` never forces an audit. It is still offered to the model as a normal
+        // `Agent` call, so the decision whether to verify belongs to the model.
+        const level = getReviewLevel();
+        if (level === "low") {
+          void ctx.ui?.notify?.("审查档位为「低」：本轮未强制审计，如需复查请自行派发 Agent。", "info");
+          return;
+        }
         const audit = getProfiles().find((profile) => profile.name === AUTO_AUDIT_PROFILE && profile.enabled);
         // No profile installed: stay quiet. The install script is what puts it there.
         if (!audit) return;
         // The child has no context of its own, so the request that started the run has to
         // travel with it: without it the audit can only guess what "done" means.
         const asked = askedBefore.slice(0, 2000);
+        const auditOptional = level === "mid"
+          ? " This audit is advisory: first judge whether this run's change is worth auditing at all; for a trivial run reply OK immediately without reading further."
+          : "";
         void runtime.start({
           parentContext: ctx,
           // No tool call to link back to: the run ended, that is the trigger.
           parentToolCallId: "",
           profile: AUTO_AUDIT_PROFILE,
-          task: `A run just ended. What was asked of it:\n\n${asked || "(the request was not recorded)"}\n\nIt changed: ${files.join(", ")}.\n\nRead those files and judge the run end to end: does it do what was asked, are the call sites in other files updated, are error paths and boundaries handled, did it leave debug code or dead branches behind, do the project's own checks (typecheck, tests) still pass, and is anything it reported as done actually not done? Report only real problems. Reply OK when there is nothing worth reporting.`,
+          task: `A run just ended. What was asked of it:\n\n${asked || "(the request was not recorded)"}\n\nIt changed: ${files.join(", ")}.\n\nRead those files and judge the run end to end: does it do what was asked, are the call sites in other files updated, are error paths and boundaries handled, did it leave debug code or dead branches behind, do the project's own checks (typecheck, tests) still pass, and is anything it reported as done actually not done? Report only real problems. Reply OK when there is nothing worth reporting.${auditOptional}`,
           description: `Audit ${files.length} file${files.length === 1 ? "" : "s"}`,
           runInBackground: true,
         })
@@ -677,6 +698,38 @@ export function createSubagentExtension(
           });
       });
     },
+  };
+}
+
+/**
+ * If an operator installed `npm:pi-web-access` before it became built in, the same
+ * tools would be registered twice. Drop the package's copy and keep the inline one,
+ * which cannot be removed and is the one this build promises to load.
+ */
+export function preferBuiltinWebAccessExtension(base: LoadExtensionsResult, builtinLoaded = true): LoadExtensionsResult {
+  if (!builtinLoaded) return base; // no inline replacement: keep the user's package
+  const inlinePaths = new Set(base.extensions
+    .filter((extension) => extension.sourceInfo?.source === "inline" && extension.path.includes("pi-web-access"))
+    .map((extension) => extension.path));
+const WEB_ACCESS_TOOLS = new Set(["web_search", "fetch_content", "get_search_content", "source_check", "web_enable"]);
+  const paths = new Set(base.extensions
+    .filter((extension) => {
+      if (inlinePaths.has(extension.path)) return false;
+      // Only remove a copy that actually registers one of this package's tools: an
+      // unrelated extension merely kept in a folder named pi-web-access is not ours.
+      if (![...WEB_ACCESS_TOOLS].some((name) => extension.tools.has(name))) return false;
+      const source = extension.sourceInfo?.source ?? "";
+      return source.replace(/^npm:/, "").split("@")[0] === "pi-web-access"
+        || extension.path.replaceAll("\\", "/").split("/").includes("pi-web-access");
+    })
+    .map((extension) => extension.path));
+  if (paths.size === 0) return base;
+  return {
+    ...base,
+    extensions: base.extensions.filter((extension) => !paths.has(extension.path)),
+    errors: base.errors.filter((error) => !paths.has(error.path) && ![...paths].some((removed) =>
+      error.error?.includes(removed) === true,
+    )),
   };
 }
 
