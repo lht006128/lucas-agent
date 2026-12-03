@@ -528,6 +528,36 @@ export function createSubagentExtension(
         changedThisTurn.length = 0;
       });
 
+      /**
+       * The verification level is a decision for the model, not a switch on the harness:
+       * below `max` nothing is dispatched automatically, so the model has to be told what
+       * it is being asked to decide. `before_agent_start` runs once per run and its
+       * `systemPromptOptions` are mutable, so the guideline follows a level changed in the
+       * middle of a session.
+       */
+      on?.("before_agent_start", (event: { systemPromptOptions?: { appendSystemPrompt?: string } }) => {
+        const level = getReviewLevel();
+        if (level === "max") return;
+        const options = event?.systemPromptOptions;
+        if (!options || typeof options !== "object") return;
+        // Only promise a tool call the runtime can serve: a missing or disabled profile
+        // would make the guideline an instruction the session cannot follow.
+        const profiles = getProfiles();
+        const canReview = profiles.some((profile) => profile.name === AUTO_REVIEW_PROFILE && profile.enabled);
+        const canAudit = profiles.some((profile) => profile.name === AUTO_AUDIT_PROFILE && profile.enabled);
+        if (!canReview && !canAudit) return;
+        const reviewHint = canReview
+          ? '若这次改动值得检查（逻辑、调用方、边界、报错路径，或你还没验证过它能否工作），用 `Agent` 工具派 `subagent_type: "review"` 复查你刚改的文件；不值得就直接继续，不要为了流程而派。'
+          : "";
+        const auditHint = canAudit
+          ? '一轮结束时同理：需要全量检查就用 `subagent_type: "audit"`，否则不必。'
+          : "";
+        const guideline = level === "mid"
+          ? `\n\n## 复查档位：中\n\n系统不会自动派发复查，由你判断。${reviewHint}${auditHint}复查结论有问题就自己修，不要把问题转述给我。`
+          : `\n\n## 复查档位：低\n\n系统不会自动派发复查，由你判断。不要为每一次修改都派复查；只有你确实不确定改动是否正确时才需要。${reviewHint}${auditHint}`;
+        options.appendSystemPrompt = `${options.appendSystemPrompt ?? ""}${guideline}`;
+      });
+
       on?.("tool_call", (event) => {
         // A review the model dispatched itself is on its way already, and the automatic
         // one would duplicate it. Other `Agent` calls (a build check, an implementation)
@@ -558,22 +588,19 @@ export function createSubagentExtension(
           if (!changedThisRun.includes(file) && changedThisRun.length < AUDIT_MAX_FILES) changedThisRun.push(file);
         }
         if (reviewedThisTurn || dispatchedThisTurn || !isEnabled()) return;
-        // `low` never dispatches a per-edit review. `mid` still dispatches one but hands
-        // the decision to the child: it may answer OK at once when the edit is trivial.
-        // `max` keeps the forced review exactly as shipped.
-        const level = getReviewLevel();
-        if (level === "low") return;
+        // Only `max` forces a review. `mid` and `low` dispatch nothing: the decision is the
+        // model's, taken from the guideline `before_agent_start` adds to the system prompt.
+        // Dispatching anyway and calling it "advisory" in the child's task is not the same
+        // thing — the child still runs and still reports.
+        if (getReviewLevel() !== "max") return;
         const review = getProfiles().find((profile) => profile.name === AUTO_REVIEW_PROFILE && profile.enabled);
         if (!review) return;
         reviewedThisTurn = true;
-        const optional = level === "mid"
-          ? " This verification is advisory: judge whether this particular change is worth reviewing at all; for a trivial change, reply OK immediately without reading further."
-          : "";
         void runtime.start({
           parentContext: ctx,
           parentToolCallId: event.toolCallId,
           profile: AUTO_REVIEW_PROFILE,
-          task: `Review the change just made to ${inCwd.join(", ")}. Read it, then judge only that change: does it do what it claims, are its call sites and error paths handled, do the boundaries hold, and do the project's own checks still pass when a command is available? Reply OK when there is nothing worth reporting.${optional}`,
+          task: `Review the change just made to ${inCwd.join(", ")}. Read it, then judge only that change: does it do what it claims, are its call sites and error paths handled, do the boundaries hold, and do the project's own checks still pass when a command is available? Reply OK when there is nothing worth reporting.`,
           description: `Review ${inCwd[0]}`,
           runInBackground: true,
         })
@@ -653,28 +680,21 @@ export function createSubagentExtension(
         runEndedBadly = false;
         if (!isEnabled() || event?.aborted || bad) return;
         if (files.length === 0) return;
-        // `low` never forces an audit. It is still offered to the model as a normal
-        // `Agent` call, so the decision whether to verify belongs to the model.
-        const level = getReviewLevel();
-        if (level === "low") {
-          void ctx.ui?.notify?.("审查档位为「低」：本轮未强制审计，如需复查请自行派发 Agent。", "info");
-          return;
-        }
+        // Only `max` forces the audit; `mid`/`low` leave it to the model's judgement (the
+        // guideline from `before_agent_start` says so every run).
+        if (getReviewLevel() !== "max") return;
         const audit = getProfiles().find((profile) => profile.name === AUTO_AUDIT_PROFILE && profile.enabled);
         // No profile installed: stay quiet. The install script is what puts it there.
         if (!audit) return;
         // The child has no context of its own, so the request that started the run has to
         // travel with it: without it the audit can only guess what "done" means.
         const asked = askedBefore.slice(0, 2000);
-        const auditOptional = level === "mid"
-          ? " This audit is advisory: first judge whether this run's change is worth auditing at all; for a trivial run reply OK immediately without reading further."
-          : "";
         void runtime.start({
           parentContext: ctx,
           // No tool call to link back to: the run ended, that is the trigger.
           parentToolCallId: "",
           profile: AUTO_AUDIT_PROFILE,
-          task: `A run just ended. What was asked of it:\n\n${asked || "(the request was not recorded)"}\n\nIt changed: ${files.join(", ")}.\n\nRead those files and judge the run end to end: does it do what was asked, are the call sites in other files updated, are error paths and boundaries handled, did it leave debug code or dead branches behind, do the project's own checks (typecheck, tests) still pass, and is anything it reported as done actually not done? Report only real problems. Reply OK when there is nothing worth reporting.${auditOptional}`,
+          task: `A run just ended. What was asked of it:\n\n${asked || "(the request was not recorded)"}\n\nIt changed: ${files.join(", ")}.\n\nRead those files and judge the run end to end: does it do what was asked, are the call sites in other files updated, are error paths and boundaries handled, did it leave debug code or dead branches behind, do the project's own checks (typecheck, tests) still pass, and is anything it reported as done actually not done? Report only real problems. Reply OK when there is nothing worth reporting.`,
           description: `Audit ${files.length} file${files.length === 1 ? "" : "s"}`,
           runInBackground: true,
         })
