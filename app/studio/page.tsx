@@ -10,6 +10,7 @@ import { CwdIcon } from "./ui/icons";
 import { ComposerFrame } from "./chat/ComposerFrame";
 import { ModelPicker } from "./ModelPicker";
 import { ThinkingSlider } from "./chat/ThinkingSlider";
+import { ReviewLevelPicker } from "./chat/ReviewLevelPicker";
 import { useModels } from "./use-models";
 import { PageHeader } from "./shell/StudioShell";
 import { NEW_SESSION_EVENT } from "./shell/shortcuts";
@@ -256,6 +257,7 @@ function StudioHomeInner() {
                   onChange={models.selectLevel}
                   disabled={sending}
                 />
+                <ReviewLevelPicker cwd={cwd} disabled={sending} />
                 <ModelPicker rows={models.rows} choice={models.choice} onModel={models.selectModel} disabled={sending} />
               </>
             }

@@ -9,6 +9,7 @@ import { Menu } from "../ui/overlay";
 
 export type ReviewLevel = "low" | "mid" | "max";
 
+const SHORT: Record<ReviewLevel, string> = { low: "低", mid: "中（推荐）", max: "最高" };
 const LABEL: Record<ReviewLevel, string> = { low: "低", mid: "中·推荐", max: "最高" };
 const HINT: Record<ReviewLevel, string> = {
   low: "不强制逐步审查；末尾审查交给模型判断，系统不再强制",
@@ -89,7 +90,7 @@ export function ReviewLevelPicker({ cwd, disabled }: { cwd: string; disabled?: b
         side="top"
         items={(["low", "mid", "max"] as ReviewLevel[]).map((option) => ({
           id: option,
-          label: `${LABEL[option]}${option === level ? " · 当前" : ""} — ${HINT[option]}`,
+          label: `${SHORT[option]}${option === level ? " · 当前" : ""}`,
           onSelect: () => choose(option),
         }))}
       />
